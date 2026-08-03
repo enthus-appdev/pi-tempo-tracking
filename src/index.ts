@@ -20,6 +20,7 @@ import {
   classifyToolResult,
   classifyUserBash,
 } from "./classify.ts";
+import { completeArguments } from "./completions.ts";
 import {
   buildConfig,
   readConfig,
@@ -27,6 +28,7 @@ import {
   verifyTempoToken,
   writeConfig,
 } from "./config.ts";
+import { branchTicket } from "./git.ts";
 import { appendEvent, piSessionId, readLedger, type LedgerEvent } from "./ledger.ts";
 import {
   claudeTrackingRoot,
@@ -95,6 +97,41 @@ function todaysEvents(day: string): LedgerEvent[] {
 
 const TICKET_KEY_RE = /^[A-Z]+-\d+$/;
 
+/**
+ * Argument completion receives only the prefix, with no context, so the
+ * working directory is remembered from the events that do carry one.
+ */
+let currentCwd = process.cwd();
+
+// Completion fires per keystroke; shelling out to git every time would make
+// typing feel sticky, so the branch lookup is cached briefly.
+const TICKET_CACHE_MS = 10_000;
+let ticketCache: { cwd: string; ticket: string | null; at: number } | null = null;
+
+function cachedBranchTicket(cwd: string): string | null {
+  const now = Date.now();
+  if (ticketCache && ticketCache.cwd === cwd && now - ticketCache.at < TICKET_CACHE_MS) {
+    return ticketCache.ticket;
+  }
+  const ticket = branchTicket(cwd);
+  ticketCache = { cwd, ticket, at: now };
+  return ticket;
+}
+
+/** Contextual ticket suggestions: current branch first, then the fallback. */
+export function ticketSuggestions(cwd: string): string[] {
+  const suggestions: string[] = [];
+  try {
+    const branch = cachedBranchTicket(cwd);
+    if (branch) suggestions.push(branch);
+    const fallback = readConfig(configFile(trackingRoot()))?.fallback_ticket;
+    if (fallback) suggestions.push(fallback);
+  } catch {
+    // Suggestions are a convenience; never fail the editor over them.
+  }
+  return suggestions;
+}
+
 export default function (pi: ExtensionAPI) {
   // Whether the turn about to start came from a human typing in the TUI.
   // `input` knows the origin; `before_agent_start` is where a prompt is
@@ -105,6 +142,7 @@ export default function (pi: ExtensionAPI) {
 
   pi.on("session_start", (_event, ctx) => {
     safely(() => {
+      if (ctx.cwd) currentCwd = ctx.cwd;
       const sid = sessionIdOf(ctx);
       if (!sid) return;
       record(classifySessionStart({ sid, cwd: ctx.cwd, now: nowSeconds() }));
@@ -166,7 +204,11 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.registerCommand("tempo", {
-    description: "Tempo time tracking — status, per-session ticket override, enable/disable",
+    description: "Tempo time tracking — status, setup, per-session ticket override, enable/disable",
+    // Without this the subcommands are undiscoverable: extension commands
+    // cannot declare an argumentHint, so nothing would hint at what /tempo
+    // accepts.
+    getArgumentCompletions: (prefix: string) => completeArguments(prefix, ticketSuggestions(currentCwd)),
     handler: async (args: string, ctx) => {
       const notify = (message: string, level: "info" | "error" = "info") => {
         if (ctx.hasUI) ctx.ui.notify(message, level);

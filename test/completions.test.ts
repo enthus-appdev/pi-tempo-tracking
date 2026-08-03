@@ -1,0 +1,108 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { completeArguments, VERBS } from "../src/completions.ts";
+import { branchTicket } from "../src/git.ts";
+
+const values = (items: ReturnType<typeof completeArguments>) => (items ?? []).map((i) => i.value);
+
+test("an empty prefix offers every verb", () => {
+  const items = completeArguments("");
+  assert.deepEqual(values(items).sort(), VERBS.map((v) => v.value).sort());
+});
+
+test("every verb carries a description", () => {
+  for (const item of completeArguments("") ?? []) {
+    assert.ok(item.description && item.description.length > 0, `${item.value} has no description`);
+  }
+});
+
+test("the offered verbs are the ones the command implements", () => {
+  // Guards against the list drifting from the handler's switch.
+  assert.deepEqual(
+    VERBS.map((v) => v.value).sort(),
+    ["clear", "off", "on", "run", "setup", "status", "ticket"],
+  );
+});
+
+test("a prefix narrows the list", () => {
+  assert.deepEqual(values(completeArguments("s")).sort(), ["setup", "status"]);
+  assert.deepEqual(values(completeArguments("st")), ["status"]);
+  assert.deepEqual(values(completeArguments("o")).sort(), ["off", "on"]);
+});
+
+test("no match returns null rather than an empty list", () => {
+  assert.equal(completeArguments("zzz"), null);
+});
+
+test("ticket suggestions appear only while typing a ticket", () => {
+  assert.ok(!values(completeArguments("", ["NX-1"])).includes("ticket NX-1"));
+  assert.ok(values(completeArguments("ticket", ["NX-1"])).includes("ticket NX-1"));
+});
+
+test("suggestions complete as whole argument strings", () => {
+  // pi matches completion values against the argument prefix, so the value
+  // has to include the verb.
+  assert.deepEqual(values(completeArguments("ticket ", ["NX-1234"])), ["ticket NX-1234"]);
+  assert.deepEqual(values(completeArguments("ticket NX-12", ["NX-1234"])), ["ticket NX-1234"]);
+  assert.equal(completeArguments("ticket NX-99", ["NX-1234"]), null);
+});
+
+test("duplicate and empty suggestions are dropped", () => {
+  assert.deepEqual(values(completeArguments("ticket ", ["NX-1", "NX-1", ""])), ["ticket NX-1"]);
+});
+
+test("a suggestion is labelled by its key, not the whole argument", () => {
+  const [item] = completeArguments("ticket ", ["NX-1234"]) ?? [];
+  assert.equal(item.label, "NX-1234");
+  assert.equal(item.value, "ticket NX-1234");
+});
+
+// --- branch evidence ---
+
+test("branchTicket reads a Jira key from the branch name", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pi-tempo-git-"));
+  const git = (...args: string[]) => execFileSync("git", ["-C", dir, ...args], { stdio: "ignore" });
+  git("init", "-q");
+  git("checkout", "-q", "-b", "feature/NX-4321-add-thing");
+  git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "x");
+
+  assert.equal(branchTicket(dir), "NX-4321");
+});
+
+test("branchTicket works on a branch with no commits yet", () => {
+  // A freshly created feature branch has an unborn HEAD, where resolving a
+  // revision fails but the branch name is perfectly well defined.
+  const dir = mkdtempSync(join(tmpdir(), "pi-tempo-git-unborn-"));
+  const git = (...args: string[]) => execFileSync("git", ["-C", dir, ...args], { stdio: "ignore" });
+  git("init", "-q");
+  git("checkout", "-q", "-b", "feature/NX-4321-add-thing");
+
+  assert.equal(branchTicket(dir), "NX-4321");
+});
+
+test("branchTicket returns null on a detached HEAD", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pi-tempo-git-detached-"));
+  const git = (...args: string[]) => execFileSync("git", ["-C", dir, ...args], { stdio: "ignore" });
+  git("init", "-q");
+  git("checkout", "-q", "-b", "feature/NX-4321-add-thing");
+  git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "x");
+  git("checkout", "-q", "--detach", "HEAD");
+
+  assert.equal(branchTicket(dir), null);
+});
+
+test("branchTicket returns null without a key or a repository", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pi-tempo-git-"));
+  const git = (...args: string[]) => execFileSync("git", ["-C", dir, ...args], { stdio: "ignore" });
+  git("init", "-q");
+  git("checkout", "-q", "-b", "chore/no-ticket");
+  assert.equal(branchTicket(dir), null);
+
+  assert.equal(branchTicket(mkdtempSync(join(tmpdir(), "pi-tempo-nogit-"))), null);
+  assert.equal(branchTicket(""), null);
+});

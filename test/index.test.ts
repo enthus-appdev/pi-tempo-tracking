@@ -32,6 +32,7 @@ interface HarnessOptions {
 interface Harness {
   fire: (name: string, event?: any, ctx?: any) => Promise<void>;
   run: (args: string, ctx?: any) => Promise<void>;
+  complete: (prefix: string) => Promise<{ value: string; label: string; description?: string }[] | null>;
   events: () => LedgerEvent[];
   writeClaudeConfig: (config: Record<string, unknown>) => void;
   config: () => ReturnType<typeof readConfig>;
@@ -91,6 +92,11 @@ function harness(options: HarnessOptions = {}): Harness {
       const cmd = commands.get("tempo");
       assert.ok(cmd, "no /tempo command registered");
       await cmd.handler(args, { ...baseCtx, ...ctx });
+    },
+    complete: async (prefix) => {
+      const cmd = commands.get("tempo") as any;
+      assert.ok(cmd?.getArgumentCompletions, "/tempo exposes no argument completions");
+      return cmd.getArgumentCompletions(prefix);
     },
     events: () => readLedger(ledgerFile(trackingRoot(), localDay(new Date())), "pi"),
   };
@@ -393,4 +399,53 @@ test("status warns while dry_run is on", async () => {
   await h.run("status");
 
   assert.match(h.notices.join("\n"), /dry_run is ON/);
+});
+
+// --- discoverability ---
+
+test("/tempo exposes its subcommands through completions", async () => {
+  // Extension commands cannot declare an argumentHint, so without this the
+  // verbs are invisible and have to be guessed.
+  const h = harness();
+  const items = await h.complete("");
+
+  assert.ok(items && items.length > 0);
+  const values = items.map((i) => i.value);
+  for (const verb of ["status", "setup", "ticket", "clear", "run", "on", "off"]) {
+    assert.ok(values.includes(verb), `${verb} is not offered`);
+  }
+});
+
+test("every offered subcommand explains itself", async () => {
+  const h = harness();
+  for (const item of (await h.complete("")) ?? []) {
+    assert.ok(item.description, `${item.value} has no description`);
+  }
+});
+
+test("completions narrow as you type", async () => {
+  const h = harness();
+  assert.deepEqual((await h.complete("st"))?.map((i) => i.value), ["status"]);
+  assert.equal(await h.complete("nonsense"), null);
+});
+
+test("a configured fallback ticket is offered as a suggestion", async () => {
+  // Confirmed seeding is what carries the fallback across from Claude Code.
+  const h = harness({ confirm: true });
+  h.writeClaudeConfig({
+    tempo_api_token: "claude-token-123456",
+    jira_account_id: "557058:abc",
+    fallback_ticket: "NX-42",
+  });
+
+  const original = globalThis.fetch;
+  globalThis.fetch = (async () => ({ status: 200 }) as Response) as typeof fetch;
+  try {
+    await h.run("setup");
+  } finally {
+    globalThis.fetch = original;
+  }
+
+  const values = (await h.complete("ticket "))?.map((i) => i.value) ?? [];
+  assert.ok(values.includes("ticket NX-42"), `expected the fallback, got ${JSON.stringify(values)}`);
 });
