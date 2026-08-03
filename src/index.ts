@@ -25,6 +25,7 @@ import {
   buildConfig,
   readConfig,
   seedFromConfig,
+  setDryRun,
   verifyTempoToken,
   writeConfig,
 } from "./config.ts";
@@ -231,7 +232,7 @@ export default function (pi: ExtensionAPI) {
             if (!config) {
               lines.push("", "Not configured — run /tempo setup to add a Tempo token.");
             } else if (config.dry_run) {
-              lines.push("", "dry_run is ON — nothing is posted to Tempo.");
+              lines.push("", "dry_run is ON — nothing is posted to Tempo (/tempo dry-run off to go live).");
             }
             notify(lines.join("\n"));
             return;
@@ -318,7 +319,7 @@ export default function (pi: ExtensionAPI) {
               [
                 `Saved ${target} (owner-only).`,
                 verdict === "valid" ? "Token verified against Tempo." : "Token saved unverified.",
-                "dry_run is ON — nothing will be posted until you turn it off.",
+                "dry_run is ON — nothing will be posted. Run /tempo dry-run off to go live.",
               ].join("\n"),
             );
             return;
@@ -336,6 +337,56 @@ export default function (pi: ExtensionAPI) {
             }
             record(classifyOverride({ sid, ticket, now: nowSeconds() }));
             notify(`This session now books to ${ticket}.`);
+            return;
+          }
+
+          case "dry-run": {
+            const target = configFile(root);
+            const config = readConfig(target);
+            if (!config) {
+              notify("Not configured — run /tempo setup first.", "error");
+              return;
+            }
+
+            const choice = rest[0];
+            if (!choice) {
+              notify(
+                config.dry_run
+                  ? "dry_run is ON — worklogs are computed but not posted (/tempo dry-run off to go live)."
+                  : "dry_run is OFF — worklogs are posted to Tempo (/tempo dry-run on to stop).",
+              );
+              return;
+            }
+            if (choice !== "on" && choice !== "off") {
+              notify("Usage: /tempo dry-run [on|off]", "error");
+              return;
+            }
+
+            const wantDryRun = choice === "on";
+            if (wantDryRun === Boolean(config.dry_run)) {
+              notify(`dry_run is already ${wantDryRun ? "ON" : "OFF"}.`);
+              return;
+            }
+
+            // Turning it off starts writing to a system of record, so it is
+            // the one direction worth confirming.
+            if (!wantDryRun && ctx.hasUI) {
+              const sure = await ctx.ui.confirm(
+                "Post real worklogs?",
+                "Turning dry_run off lets the reconciler create and update real Tempo worklogs for your tracked time.",
+              );
+              if (!sure) {
+                notify("Left dry_run ON.");
+                return;
+              }
+            }
+
+            setDryRun(target, wantDryRun);
+            notify(
+              wantDryRun
+                ? "dry_run is now ON — nothing will be posted."
+                : "dry_run is now OFF — worklogs will be posted once the reconciler runs.",
+            );
             return;
           }
 
@@ -373,7 +424,10 @@ export default function (pi: ExtensionAPI) {
           }
 
           default:
-            notify("Verbs: status | setup | ticket NX-1234 | clear | run | on | off", "error");
+            notify(
+              "Verbs: status | setup | ticket NX-1234 | clear | dry-run [on|off] | run | on | off",
+              "error",
+            );
         }
       } catch {
         notify("Tempo command failed.", "error");

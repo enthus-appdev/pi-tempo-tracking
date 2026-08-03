@@ -27,9 +27,15 @@ export const VERBS: Verb[] = [
   { value: "setup", description: "Configure the Tempo API token and Jira account" },
   { value: "ticket", description: "Book this session to a ticket, e.g. ticket NX-1234" },
   { value: "clear", description: "Drop the override, back to automatic detection" },
+  { value: "dry-run", description: "Show or change whether worklogs are actually posted" },
   { value: "run", description: "Reconcile now (not available yet)" },
   { value: "on", description: "Enable tracking" },
   { value: "off", description: "Disable tracking" },
+];
+
+const DRY_RUN_ARGS: CompletionItem[] = [
+  { value: "dry-run on", label: "on", description: "Compute worklogs but post nothing" },
+  { value: "dry-run off", label: "off", description: "Go live — start posting real worklogs to Tempo" },
 ];
 
 /**
@@ -48,6 +54,10 @@ export function completeArguments(prefix: string, ticketKeys: string[] = []): Co
     label: verb.value,
     description: verb.description,
   }));
+
+  if (prefix.startsWith("dry-run")) {
+    items.push(...DRY_RUN_ARGS);
+  }
 
   if (prefix.startsWith("ticket")) {
     const seen = new Set<string>();

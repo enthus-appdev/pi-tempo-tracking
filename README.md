@@ -60,8 +60,24 @@ after you confirm, so a working credential is not discarded over a network
 blip.
 
 The config is written owner-only (`0600`) to
-`~/.pi/agent/tempo-tracking/config.json` and starts with `dry_run: true`, so
-**nothing is posted until you turn that off**.
+`~/.pi/agent/tempo-tracking/config.json`.
+
+## Dry run
+
+A new install starts with `dry_run: true`. The reconciler still computes what
+it would book and writes the plan to `state/<day>.plan.json`, but posts
+nothing.
+
+It exists because worklogs are a system of record — they feed reporting, and
+unwinding a bad day means deleting worklogs by hand. Attention accounting is
+heuristic (bridge and tail windows, rounding, ticket detection), so it is worth
+seeing a day's computed plan before it becomes real time.
+
+When the numbers look right:
+
+```text
+/tempo dry-run off
+```
 
 ## Commands
 
@@ -70,6 +86,7 @@ The config is written owner-only (`0600`) to
 /tempo setup             configure the Tempo token (see Credentials)
 /tempo ticket NX-1234    book this session to a specific ticket
 /tempo clear             drop the override, back to automatic detection
+/tempo dry-run [on|off]  show or change whether worklogs are actually posted
 /tempo on | off          enable or disable tracking
 /tempo run               not available yet (reconciler pending)
 ```

@@ -151,6 +151,20 @@ export function writeConfig(file: string, config: TempoConfig): void {
 }
 
 /**
+ * Flip the dry-run gate on an existing config.
+ *
+ * Returns the updated config, or null when there is nothing configured yet —
+ * there is no sensible way to "go live" without credentials.
+ */
+export function setDryRun(file: string, dryRun: boolean): TempoConfig | null {
+  const config = readConfig(file);
+  if (!config) return null;
+  const updated: TempoConfig = { ...config, dry_run: dryRun };
+  writeConfig(file, updated);
+  return updated;
+}
+
+/**
  * Credentials worth seeding from an existing Claude Code config.
  *
  * Only the identity travels: the token and account id are properties of the

@@ -449,3 +449,88 @@ test("a configured fallback ticket is offered as a suggestion", async () => {
   const values = (await h.complete("ticket "))?.map((i) => i.value) ?? [];
   assert.ok(values.includes("ticket NX-42"), `expected the fallback, got ${JSON.stringify(values)}`);
 });
+
+// --- dry-run gate ---
+
+async function configured(options: HarnessOptions = {}): Promise<Harness> {
+  const h = harness({ inputs: ["token-abcdefghij", "557058:x"], ...options });
+  const original = globalThis.fetch;
+  globalThis.fetch = (async () => ({ status: 200 }) as Response) as typeof fetch;
+  try {
+    await h.run("setup");
+  } finally {
+    globalThis.fetch = original;
+  }
+  h.notices.length = 0;
+  return h;
+}
+
+test("setup tells you how to leave dry-run", async () => {
+  const h = harness({ inputs: ["token-abcdefghij", "557058:x"] });
+  const original = globalThis.fetch;
+  globalThis.fetch = (async () => ({ status: 200 }) as Response) as typeof fetch;
+  try {
+    await h.run("setup");
+  } finally {
+    globalThis.fetch = original;
+  }
+  assert.match(h.notices.join("\n"), /\/tempo dry-run off/);
+});
+
+test("/tempo dry-run reports the current state", async () => {
+  const h = await configured();
+  await h.run("dry-run");
+  assert.match(h.notices.join("\n"), /dry_run is ON/);
+});
+
+test("/tempo dry-run off goes live once confirmed", async () => {
+  const h = await configured({ confirm: true });
+  await h.run("dry-run off");
+
+  assert.equal(h.config()?.dry_run, false);
+  assert.match(h.notices.join("\n"), /now OFF/);
+});
+
+test("going live is abandoned if not confirmed", async () => {
+  const h = await configured({ confirm: false });
+  await h.run("dry-run off");
+
+  assert.equal(h.config()?.dry_run, true, "must stay safe when the user declines");
+  assert.match(h.notices.join("\n"), /Left dry_run ON/);
+});
+
+test("/tempo dry-run on needs no confirmation", async () => {
+  const h = await configured({ confirm: true });
+  await h.run("dry-run off");
+  h.notices.length = 0;
+
+  await h.run("dry-run on");
+  assert.equal(h.config()?.dry_run, true);
+});
+
+test("a redundant change is reported, not rewritten", async () => {
+  const h = await configured();
+  await h.run("dry-run on");
+  assert.match(h.notices.join("\n"), /already ON/);
+  assert.equal(h.config()?.dry_run, true);
+});
+
+test("/tempo dry-run rejects a bad argument", async () => {
+  const h = await configured();
+  await h.run("dry-run maybe");
+
+  assert.match(h.notices.join("\n"), /Usage/);
+  assert.equal(h.config()?.dry_run, true);
+});
+
+test("/tempo dry-run needs a configuration first", async () => {
+  const h = harness();
+  await h.run("dry-run off");
+  assert.match(h.notices.join("\n"), /Not configured/);
+});
+
+test("dry-run arguments are offered in completions", async () => {
+  const h = harness();
+  const values = (await h.complete("dry-run "))?.map((i) => i.value) ?? [];
+  assert.deepEqual(values.sort(), ["dry-run off", "dry-run on"]);
+});
