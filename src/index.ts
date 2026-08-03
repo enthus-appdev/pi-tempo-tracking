@@ -178,23 +178,6 @@ async function chooseVerb(ctx: {
   return VERBS.find((verb) => `${verb.value} — ${verb.description}` === chosen)?.value;
 }
 
-/** Ask whether to post or only compute, showing which is in force. */
-async function chooseDryRun(
-  ctx: { ui: { select: (title: string, options: string[]) => Promise<string | undefined> } },
-  current: boolean,
-): Promise<"on" | "off" | undefined> {
-  const options = [
-    "on — compute worklogs but post nothing",
-    "off — post worklogs to Tempo",
-  ];
-  const chosen = await ctx.ui.select(
-    `Posting is currently ${current ? "OFF (dry_run on)" : "ON (dry_run off)"}`,
-    options,
-  );
-  if (!chosen) return undefined;
-  return chosen.startsWith("on") ? "on" : "off";
-}
-
 /** The override in force for this session today, if any. */
 function currentOverride(sid: string | null, day: string): string | null {
   if (!sid) return null;
@@ -434,7 +417,7 @@ export default function (pi: ExtensionAPI) {
             if (!config) {
               lines.push("", "Not configured — run /tempo setup to add a Tempo token.");
             } else if (config.dry_run) {
-              lines.push("", "dry_run is ON — nothing is posted to Tempo (/tempo dry-run off to go live).");
+              lines.push("", "Dry run is ON — nothing is posted to Tempo (change it in /tempo).");
             }
             notify(lines.join("\n"));
             return;
@@ -571,60 +554,8 @@ export default function (pi: ExtensionAPI) {
             );
             const lines = renderPreview(result, config);
             if (!saved) lines.push("Not configured — run /tempo setup before anything can be posted.");
-            else if (config.dry_run) lines.push("dry_run is ON — none of this would be posted.");
+            else if (config.dry_run) lines.push("Dry run is ON — none of this would be posted.");
             notify(lines.join("\n"));
-            return;
-          }
-
-          case "dry-run": {
-            const target = configFile(root);
-            const config = readConfig(target);
-            if (!config) {
-              notify("Not configured — run /tempo setup first.", "error");
-              return;
-            }
-
-            // No argument: offer the choice instead of only reporting state,
-            // since selecting the verb from completion hides what it takes.
-            const choice = rest[0] ?? (ctx.hasUI ? await chooseDryRun(ctx, Boolean(config.dry_run)) : undefined);
-            if (!choice) {
-              notify(
-                config.dry_run
-                  ? "dry_run is ON — worklogs are computed but not posted (/tempo dry-run off to go live)."
-                  : "dry_run is OFF — worklogs are posted to Tempo (/tempo dry-run on to stop).",
-              );
-              return;
-            }
-            if (choice !== "on" && choice !== "off") {
-              notify("Usage: /tempo dry-run [on|off]", "error");
-              return;
-            }
-
-            const wantDryRun = choice === "on";
-            if (wantDryRun === Boolean(config.dry_run)) {
-              notify(`dry_run is already ${wantDryRun ? "ON" : "OFF"}.`);
-              return;
-            }
-
-            // Turning it off starts writing to a system of record, so it is
-            // the one direction worth confirming.
-            if (!wantDryRun && ctx.hasUI) {
-              const sure = await ctx.ui.confirm(
-                "Post real worklogs?",
-                "Turning dry_run off lets the reconciler create and update real Tempo worklogs for your tracked time.",
-              );
-              if (!sure) {
-                notify("Left dry_run ON.");
-                return;
-              }
-            }
-
-            setDryRun(target, wantDryRun);
-            notify(
-              wantDryRun
-                ? "dry_run is now ON — nothing will be posted."
-                : "dry_run is now OFF — worklogs will be posted once the reconciler runs.",
-            );
             return;
           }
 
@@ -666,7 +597,7 @@ export default function (pi: ExtensionAPI) {
 
           default:
             notify(
-              "Verbs: status | preview | setup | ticket NX-1234 | clear | dry-run [on|off] | reconcile | on | off",
+              "Verbs: config | status | preview | setup | ticket NX-1234 | clear | reconcile | on | off",
               "error",
             );
         }

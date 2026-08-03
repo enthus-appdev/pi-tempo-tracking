@@ -9,12 +9,11 @@
  * prefix with `startsWith`. That keeps one uniform rule for both the verb list
  * and richer suggestions like `ticket NX-1234`.
  *
- * Verbs that take an argument are ALSO offered in their complete form. pi
- * appends a space after completing a command name, which opens this list, but
- * not after completing an argument: accepting a bare `dry-run` leaves
- * `/tempo dry-run` with the popup closed and the cursor flush against the
- * text. It looks finished, so the argument is never discovered. Offering
- * `dry-run on` directly means every suggestion is runnable as-is.
+ * `ticket` is also offered in complete form. pi appends a space after
+ * completing a command name, which opens this list, but not after completing
+ * an argument: accepting a bare verb leaves the popup closed and the cursor
+ * flush against the text, so the argument is never discovered. Offering
+ * `ticket NX-1234` directly means every suggestion is runnable as-is.
  */
 
 /** Structurally compatible with pi-tui's AutocompleteItem. */
@@ -36,18 +35,9 @@ export const VERBS: Verb[] = [
   { value: "setup", description: "Configure the Tempo API token and Jira account" },
   { value: "ticket", description: "Book this session to a ticket — 'ticket NX-1234'" },
   { value: "clear", description: "Drop the override, back to automatic detection" },
-  // The syntax is in the description because pi closes the popup when a
-  // completion is accepted: selecting the bare verb reveals nothing further,
-  // so the argument has to be legible before it is chosen.
-  { value: "dry-run", description: "Posting on/off — 'dry-run' shows state, 'dry-run on|off' changes it" },
   { value: "reconcile", description: "Post tracked time to Tempo now (not available yet)" },
   { value: "on", description: "Enable tracking" },
   { value: "off", description: "Disable tracking" },
-];
-
-const DRY_RUN_ARGS: CompletionItem[] = [
-  { value: "dry-run on", label: "on", description: "Compute worklogs but post nothing" },
-  { value: "dry-run off", label: "off", description: "Go live — start posting real worklogs to Tempo" },
 ];
 
 /**
@@ -68,10 +58,6 @@ export function completeArguments(prefix: string, ticketKeys: string[] = []): Co
   // next to the verb it belongs to rather than stranded at the end.
   for (const verb of VERBS) {
     items.push({ value: verb.value, label: verb.value, description: verb.description });
-
-    if (verb.value === "dry-run") {
-      items.push(...DRY_RUN_ARGS);
-    }
 
     if (verb.value === "ticket") {
       for (const key of ticketKeys) {

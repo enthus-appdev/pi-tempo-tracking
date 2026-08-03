@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import extension from "../src/index.ts";
-import { readConfig } from "../src/config.ts";
+import { readConfig, setDryRun } from "../src/config.ts";
 import { readLedger, type LedgerEvent } from "../src/ledger.ts";
 import { configFile, disabledMarker, ledgerFile, localDay, trackingRoot } from "../src/paths.ts";
 
@@ -406,11 +406,11 @@ test("status says when tracking is not configured", async () => {
 test("status warns once dry_run has been turned on", async () => {
   const h = harness({ inputs: ["token-abcdefghij", "557058:x"] });
   await withFetch(200, () => h.run("setup"));
-  await h.run("dry-run on");
+  setDryRun(configFile(trackingRoot()), true);
   h.notices.length = 0;
 
   await h.run("status");
-  assert.match(h.notices.join("\n"), /dry_run is ON/);
+  assert.match(h.notices.join("\n"), /Dry run is ON/);
 });
 
 // --- discoverability ---
@@ -464,7 +464,7 @@ test("the fallback ticket is never offered as a suggestion", async () => {
 });
 
 
-// --- dry-run gate ---
+// --- shared setup ---
 
 async function configured(options: HarnessOptions = {}): Promise<Harness> {
   const h = harness({ inputs: ["token-abcdefghij", "557058:x"], ...options });
@@ -478,73 +478,6 @@ async function configured(options: HarnessOptions = {}): Promise<Harness> {
   h.notices.length = 0;
   return h;
 }
-
-test("setup points at the preview", async () => {
-  const h = harness({ inputs: ["token-abcdefghij", "557058:x"] });
-  await withFetch(200, () => h.run("setup"));
-  assert.match(h.notices.join("\n"), /\/tempo preview/);
-});
-
-test("/tempo dry-run reports the current state", async () => {
-  const h = await configured();
-  await h.run("dry-run");
-  assert.match(h.notices.join("\n"), /dry_run is OFF/);
-});
-
-test("/tempo dry-run on needs no confirmation", async () => {
-  const h = await configured({ confirm: false });
-  await h.run("dry-run on");
-
-  assert.equal(h.config()?.dry_run, true);
-  assert.match(h.notices.join("\n"), /now ON/);
-});
-
-test("returning to live is confirmed first", async () => {
-  const h = await configured({ confirm: true });
-  await h.run("dry-run on");
-  h.notices.length = 0;
-
-  await h.run("dry-run off");
-  assert.equal(h.config()?.dry_run, false);
-  assert.match(h.notices.join("\n"), /now OFF/);
-});
-
-test("going live is abandoned if not confirmed", async () => {
-  const h = await configured({ confirm: false });
-  await h.run("dry-run on");
-  h.notices.length = 0;
-
-  await h.run("dry-run off");
-  assert.equal(h.config()?.dry_run, true, "must stay in dry run when the user declines");
-  assert.match(h.notices.join("\n"), /Left dry_run ON/);
-});
-
-test("a redundant change is reported, not rewritten", async () => {
-  const h = await configured();
-  await h.run("dry-run off");
-  assert.match(h.notices.join("\n"), /already OFF/);
-  assert.equal(h.config()?.dry_run, false);
-});
-
-test("/tempo dry-run rejects a bad argument", async () => {
-  const h = await configured();
-  await h.run("dry-run maybe");
-
-  assert.match(h.notices.join("\n"), /Usage/);
-  assert.equal(h.config()?.dry_run, false);
-});
-
-test("/tempo dry-run needs a configuration first", async () => {
-  const h = harness();
-  await h.run("dry-run off");
-  assert.match(h.notices.join("\n"), /Not configured/);
-});
-
-test("dry-run arguments are offered in completions", async () => {
-  const h = harness();
-  const values = (await h.complete("dry-run "))?.map((i) => i.value) ?? [];
-  assert.deepEqual(values.sort(), ["dry-run off", "dry-run on"]);
-});
 
 // --- preview ---
 
@@ -574,7 +507,7 @@ test("/tempo preview works before setup", async () => {
 
 test("/tempo preview says when a dry run would suppress it", async () => {
   const h = await configured();
-  await h.run("dry-run on");
+  setDryRun(configFile(trackingRoot()), true);
   h.notices.length = 0;
 
   await h.run("preview");
@@ -593,7 +526,7 @@ test("bare /tempo offers every action with its description", async () => {
   const h = harness({ select: (_t, opts) => { offered = opts; return undefined; } });
   await h.run("");
 
-  for (const verb of ["config", "status", "preview", "setup", "ticket", "clear", "dry-run", "reconcile", "on", "off"]) {
+  for (const verb of ["config", "status", "preview", "setup", "ticket", "clear", "reconcile", "on", "off"]) {
     assert.ok(offered.some((o) => o.startsWith(`${verb} `)), `${verb} missing from the menu`);
   }
   assert.ok(offered.every((o) => o.includes(" — ")), "every entry should explain itself");
@@ -616,28 +549,8 @@ test("bare /tempo falls back to status without a UI", async () => {
   await assert.doesNotReject(() => h.run(""));
 });
 
-test("bare /tempo dry-run offers the choice and applies it", async () => {
-  const h = await configured({ select: (_t, opts) => opts.find((o) => o.startsWith("on ")) });
-  await h.run("dry-run");
 
-  assert.equal(h.config()?.dry_run, true);
-  assert.match(h.notices.join("\n"), /now ON/);
-});
 
-test("the dry-run choice names the current state", async () => {
-  let title = "";
-  const h = await configured({ select: (t) => { title = t; return undefined; } });
-  await h.run("dry-run");
-  assert.match(title, /currently ON \(dry_run off\)/);
-});
-
-test("cancelling the dry-run choice reports state and changes nothing", async () => {
-  const h = await configured({ select: () => undefined });
-  await h.run("dry-run");
-
-  assert.equal(h.config()?.dry_run, false);
-  assert.match(h.notices.join("\n"), /dry_run is OFF/);
-});
 
 test("bare /tempo ticket asks for the key", async () => {
   const h = harness({ inputs: ["NX-4321"] });

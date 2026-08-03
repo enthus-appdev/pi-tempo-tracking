@@ -91,21 +91,18 @@ round trip per key; the reconciler does validate them.
 ## Dry run
 
 Tracking is **live by default**. If you would rather compute without posting
-for a while:
-
-```text
-/tempo dry-run on
-```
+for a while, switch **Dry run** on in `/tempo`.
 
 The reconciler then still works out what it would book and records it in
-`state/<day>.preview.json`, but posts nothing. `/tempo dry-run off` returns to
-posting, and asks for confirmation first.
+`state/<day>.preview.json`, but posts nothing.
 
 ## Commands
 
 Run `/tempo` on its own to open the settings panel: tracking on/off, dry run
-on/off, and the session's ticket, each switchable in place. Outside an
-interactive terminal it falls back to a menu of the commands below.
+on/off, and the session's ticket, each switchable in place. Dry run
+can only be changed there; tracking and the ticket also have direct commands.
+Outside an interactive terminal the panel falls back to a menu of the commands
+below.
 
 ```text
 /tempo config            open the settings panel (same as bare /tempo)
@@ -114,7 +111,6 @@ interactive terminal it falls back to a menu of the commands below.
 /tempo setup             configure the Tempo token (see Credentials)
 /tempo ticket [NX-1234]  book this session to a ticket; omit the key to be asked
 /tempo clear             drop the override, back to automatic detection
-/tempo dry-run [on|off]  change posting; omit on|off to choose from a menu
 /tempo on | off          enable or disable tracking
 /tempo reconcile         post tracked time to Tempo now (not available yet)
 ```

@@ -27,7 +27,7 @@ test("the offered verbs are the ones the command implements", () => {
   // Guards against the list drifting from the handler's switch.
   assert.deepEqual(
     VERBS.map((v) => v.value).sort(),
-    ["clear", "config", "dry-run", "off", "on", "preview", "reconcile", "setup", "status", "ticket"],
+    ["clear", "config", "off", "on", "preview", "reconcile", "setup", "status", "ticket"],
   );
 });
 
@@ -46,14 +46,11 @@ test("every offered completion is runnable as typed", () => {
   // verb that needs one leaves a dead end with the popup closed. Verbs taking
   // an argument must therefore also be offered in complete form.
   const offered = values(completeArguments("", ["NX-1"]));
-  assert.ok(offered.includes("dry-run on"));
-  assert.ok(offered.includes("dry-run off"));
   assert.ok(offered.includes("ticket NX-1"));
 });
 
 test("argument forms are grouped under their verb", () => {
   const offered = values(completeArguments("", ["NX-1"]));
-  assert.equal(offered.indexOf("dry-run on"), offered.indexOf("dry-run") + 1);
   assert.equal(offered.indexOf("ticket NX-1"), offered.indexOf("ticket") + 1);
 });
 
