@@ -1,0 +1,33 @@
+name: License NPM
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_call:
+
+# Cancel old runs when new commit pushed to PR
+concurrency:
+  group: license-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  license-check:
+    runs-on: ${{ vars.CI_RUNNER_DEFAULT || 'ubuntu-latest' }}
+    name: License Check
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+
+      - name: Run license check
+        uses: enthus-appdev/oss-actions/npm-license-validator@v1
+        with:
+          forbidden_licenses: ${{ vars.FORBIDDEN_LICENSES }}
