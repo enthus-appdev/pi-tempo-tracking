@@ -75,7 +75,7 @@ $PI_CONFIG_DIR/tempo-tracking/
 │   └── YYYY-MM-DD.jsonl
 ├── state/
 │   ├── YYYY-MM-DD.json
-│   └── YYYY-MM-DD.plan.json
+│   └── YYYY-MM-DD.preview.json
 ├── issue-cache.json
 ├── tempo.log
 └── .disabled

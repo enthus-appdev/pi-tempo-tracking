@@ -24,7 +24,7 @@ export interface Verb {
 
 export const VERBS: Verb[] = [
   { value: "status", description: "Today's tracked attention and configuration state" },
-  { value: "plan", description: "Preview what would be posted to Tempo today" },
+  { value: "preview", description: "Show what would be posted to Tempo today" },
   { value: "setup", description: "Configure the Tempo API token and Jira account" },
   { value: "ticket", description: "Book this session to a ticket, e.g. ticket NX-1234" },
   { value: "clear", description: "Drop the override, back to automatic detection" },

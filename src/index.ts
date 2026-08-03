@@ -32,7 +32,7 @@ import {
   type TempoConfig,
 } from "./config.ts";
 import { branchTicket } from "./git.ts";
-import { buildPlan, renderPlan } from "./plan.ts";
+import { buildPreview, renderPreview } from "./preview.ts";
 import { tempoTicketFile } from "./ticketfile.ts";
 import { appendEvent, piSessionId, readLedger, type LedgerEvent } from "./ledger.ts";
 import {
@@ -323,7 +323,7 @@ export default function (pi: ExtensionAPI) {
               [
                 `Saved ${target} (owner-only).`,
                 verdict === "valid" ? "Token verified against Tempo." : "Token saved unverified.",
-                "Run /tempo plan to preview what a day would book before it is posted.",
+                "Run /tempo preview to see what a day would book before it is posted.",
               ].join("\n"),
             );
             return;
@@ -344,7 +344,7 @@ export default function (pi: ExtensionAPI) {
             return;
           }
 
-          case "plan": {
+          case "preview": {
             const saved = readConfig(configFile(root));
             // Previewing before setup is useful, so fall back to the defaults
             // rather than refusing: only posting needs credentials.
@@ -353,15 +353,15 @@ export default function (pi: ExtensionAPI) {
               tempo_api_token: "",
               jira_account_id: "",
             };
-            const result = buildPlan(
+            const result = buildPreview(
               todaysEvents(day),
               config,
               { branchTicket: cachedBranchTicket, ticketFile: tempoTicketFile },
               { day, dayFinal: false },
             );
-            const lines = renderPlan(result, config);
+            const lines = renderPreview(result, config);
             if (!saved) lines.push("Not configured — run /tempo setup before anything can be posted.");
-            else if (config.dry_run) lines.push("dry_run is ON — this plan would not be posted.");
+            else if (config.dry_run) lines.push("dry_run is ON — none of this would be posted.");
             notify(lines.join("\n"));
             return;
           }
@@ -451,7 +451,7 @@ export default function (pi: ExtensionAPI) {
 
           default:
             notify(
-              "Verbs: status | plan | setup | ticket NX-1234 | clear | dry-run [on|off] | run | on | off",
+              "Verbs: status | preview | setup | ticket NX-1234 | clear | dry-run [on|off] | run | on | off",
               "error",
             );
         }

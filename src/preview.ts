@@ -59,7 +59,7 @@ export function resolveTicket(
 
 export type EntryState = "postable" | "below-minimum";
 
-export interface PlanEntry {
+export interface PreviewEntry {
   ticket: string;
   /** Attention actually measured. */
   rawSeconds: number;
@@ -68,9 +68,9 @@ export interface PlanEntry {
   state: EntryState;
 }
 
-export interface Plan {
+export interface Preview {
   day: string;
-  entries: PlanEntry[];
+  entries: PreviewEntry[];
   /** Attention that resolved to no ticket and would simply be dropped. */
   unresolvedSeconds: number;
   /** Attention owned by another agent, shown so the day reconciles visually. */
@@ -78,7 +78,7 @@ export interface Plan {
   dayFinal: boolean;
 }
 
-export interface BuildPlanOptions {
+export interface BuildPreviewOptions {
   day: string;
   /** A finished day folds sub-minimum slivers into the fallback. */
   dayFinal: boolean;
@@ -86,19 +86,19 @@ export interface BuildPlanOptions {
 }
 
 /**
- * Compute the plan for one day.
+ * Compute the preview for one day.
  *
  * `events` must contain every agent's events for the day: windows are
  * arbitrated on the merged timeline first, and only then narrowed to this
  * source's sessions. Passing one agent's ledger alone would over-report,
  * because nothing would close its windows when the developer switched tools.
  */
-export function buildPlan(
+export function buildPreview(
   events: LedgerEvent[],
   config: TempoConfig,
   deps: ResolveDeps,
-  options: BuildPlanOptions,
-): Plan {
+  options: BuildPreviewOptions,
+): Preview {
   const source = options.source ?? "pi";
   const windowOptions = {
     bridgeMinutes: config.bridge_minutes ?? DEFAULTS.bridgeMinutes,
@@ -146,10 +146,10 @@ export function buildPlan(
     kept.set(fallback, (kept.get(fallback) ?? 0) + folded);
   }
 
-  const entries: PlanEntry[] = [];
+  const entries: PreviewEntry[] = [];
   // Union, not just resolved tickets: folded slivers land on the fallback,
   // which may have no session of its own and would otherwise vanish from the
-  // plan while still being posted.
+  // preview while still being posted.
   for (const ticket of new Set([...rawPerTicket.keys(), ...kept.keys()])) {
     const keptSeconds = kept.get(ticket);
     if (keptSeconds === undefined) {
@@ -173,12 +173,12 @@ export function buildPlan(
   return { day: options.day, entries, unresolvedSeconds, otherAgentSeconds, dayFinal: options.dayFinal };
 }
 
-/** Human-readable preview of a plan. */
-export function renderPlan(plan: Plan, config: TempoConfig): string[] {
-  const lines = [`Plan for ${plan.day}${plan.dayFinal ? "" : " (still open)"}:`];
+/** Human-readable preview of what would be posted. */
+export function renderPreview(preview: Preview, config: TempoConfig): string[] {
+  const lines = [`Would post for ${preview.day}${preview.dayFinal ? "" : " (still open)"}:`];
 
-  const postable = plan.entries.filter((e) => e.state === "postable");
-  const withheld = plan.entries.filter((e) => e.state === "below-minimum");
+  const postable = preview.entries.filter((e) => e.state === "postable");
+  const withheld = preview.entries.filter((e) => e.state === "below-minimum");
 
   if (postable.length === 0) {
     lines.push("  (nothing would be posted)");
@@ -198,11 +198,11 @@ export function renderPlan(plan: Plan, config: TempoConfig): string[] {
       }m minimum`,
     );
   }
-  if (plan.unresolvedSeconds > 0) {
-    lines.push(`  ${formatDuration(plan.unresolvedSeconds)} resolved to no ticket and would be dropped`);
+  if (preview.unresolvedSeconds > 0) {
+    lines.push(`  ${formatDuration(preview.unresolvedSeconds)} resolved to no ticket and would be dropped`);
   }
-  if (plan.otherAgentSeconds > 0) {
-    lines.push(`  ${formatDuration(plan.otherAgentSeconds)} belongs to another agent`);
+  if (preview.otherAgentSeconds > 0) {
+    lines.push(`  ${formatDuration(preview.otherAgentSeconds)} belongs to another agent`);
   }
 
   lines.push("", "Tickets are not checked against Jira in this preview.");

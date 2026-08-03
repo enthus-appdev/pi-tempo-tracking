@@ -65,13 +65,13 @@ The config is written owner-only (`0600`) to
 ## Previewing before it posts
 
 ```text
-/tempo plan
+/tempo preview
 ```
 
 shows what today would book, per ticket:
 
 ```text
-Plan for 2026-02-18 (still open):
+Would post for 2026-02-18 (still open):
   NX-1234           45m (from 43m)
   total             45m
   NX-9               3m  withheld, under the 5m minimum
@@ -93,15 +93,15 @@ for a while:
 /tempo dry-run on
 ```
 
-The reconciler then still works out what it would book and writes the plan to
-`state/<day>.plan.json`, but posts nothing. `/tempo dry-run off` returns to
+The reconciler then still works out what it would book and records it in
+`state/<day>.preview.json`, but posts nothing. `/tempo dry-run off` returns to
 posting, and asks for confirmation first.
 
 ## Commands
 
 ```text
 /tempo status            show today's tracked attention and config state
-/tempo plan              preview what would be posted to Tempo today
+/tempo preview           show what would be posted to Tempo today
 /tempo setup             configure the Tempo token (see Credentials)
 /tempo ticket NX-1234    book this session to a specific ticket
 /tempo clear             drop the override, back to automatic detection

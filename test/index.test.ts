@@ -264,7 +264,7 @@ test("/tempo status reports the day", async () => {
 test("an unknown verb lists the supported ones", async () => {
   const h = harness();
   await h.run("wat");
-  assert.match(h.notices.join("\n"), /status \| plan \| setup \| ticket/);
+  assert.match(h.notices.join("\n"), /status \| preview \| setup \| ticket/);
 });
 
 // --- credentials ---
@@ -467,10 +467,10 @@ async function configured(options: HarnessOptions = {}): Promise<Harness> {
   return h;
 }
 
-test("setup points at the plan preview", async () => {
+test("setup points at the preview", async () => {
   const h = harness({ inputs: ["token-abcdefghij", "557058:x"] });
   await withFetch(200, () => h.run("setup"));
-  assert.match(h.notices.join("\n"), /\/tempo plan/);
+  assert.match(h.notices.join("\n"), /\/tempo preview/);
 });
 
 test("/tempo dry-run reports the current state", async () => {
@@ -534,42 +534,42 @@ test("dry-run arguments are offered in completions", async () => {
   assert.deepEqual(values.sort(), ["dry-run off", "dry-run on"]);
 });
 
-// --- plan preview ---
+// --- preview ---
 
-test("/tempo plan previews what would be posted", async () => {
+test("/tempo preview shows what would be posted", async () => {
   const h = await configured();
   await h.fire("input", { source: "interactive" });
   await h.fire("before_agent_start", {});
   await h.run("ticket NX-1234");
   h.notices.length = 0;
 
-  await h.run("plan");
+  await h.run("preview");
   const out = h.notices.join("\n");
-  assert.match(out, /Plan for/);
+  assert.match(out, /Would post for/);
   assert.match(out, /NX-1234/);
   assert.match(out, /not checked against Jira/);
 });
 
-test("/tempo plan works before setup", async () => {
+test("/tempo preview works before setup", async () => {
   // Previewing needs no credentials; only posting does.
   const h = harness();
-  await h.run("plan");
+  await h.run("preview");
 
   const out = h.notices.join("\n");
-  assert.match(out, /Plan for/);
+  assert.match(out, /Would post for/);
   assert.match(out, /Not configured/);
 });
 
-test("/tempo plan says when a dry run would suppress it", async () => {
+test("/tempo preview says when a dry run would suppress it", async () => {
   const h = await configured();
   await h.run("dry-run on");
   h.notices.length = 0;
 
-  await h.run("plan");
-  assert.match(h.notices.join("\n"), /would not be posted/);
+  await h.run("preview");
+  assert.match(h.notices.join("\n"), /none of this would be posted/);
 });
 
-test("plan is offered in completions", async () => {
+test("preview is offered in completions", async () => {
   const h = harness();
-  assert.ok(((await h.complete("pl")) ?? []).some((i) => i.value === "plan"));
+  assert.ok(((await h.complete("pre")) ?? []).some((i) => i.value === "preview"));
 });

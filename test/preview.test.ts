@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import type { TempoConfig } from "../src/config.ts";
 import type { EventSource, LedgerEvent } from "../src/ledger.ts";
-import { buildPlan, renderPlan, resolveTicket } from "../src/plan.ts";
+import { buildPreview, renderPreview, resolveTicket } from "../src/preview.ts";
 import { tempoTicketFile } from "../src/ticketfile.ts";
 
 const T0 = 1_700_000_000;
@@ -35,7 +35,7 @@ function ev(
 }
 
 const plan = (events: LedgerEvent[], config: Partial<TempoConfig> = {}, dayFinal = false, deps = NO_IO) =>
-  buildPlan(events, { ...CONFIG, ...config }, deps, { day: "2026-02-18", dayFinal });
+  buildPreview(events, { ...CONFIG, ...config }, deps, { day: "2026-02-18", dayFinal });
 
 // --- ticket resolution ---
 
@@ -181,14 +181,14 @@ test("the preview lists tickets, totals and caveats", () => {
     ev("prompt", 20, "pi", "p1"),
     ev("override", 21, "pi", "p1", { ticket: "NX-1" }),
   ];
-  const out = renderPlan(plan(events), CONFIG).join("\n");
+  const out = renderPreview(plan(events), CONFIG).join("\n");
   assert.match(out, /NX-1/);
   assert.match(out, /total/);
   assert.match(out, /not checked against Jira/);
 });
 
 test("an empty plan says so rather than showing a blank table", () => {
-  const out = renderPlan(plan([]), CONFIG).join("\n");
+  const out = renderPreview(plan([]), CONFIG).join("\n");
   assert.match(out, /nothing would be posted/);
 });
 
@@ -198,7 +198,7 @@ test("withheld and unresolved time are explained", () => {
     ev("override", 1, "pi", "p1", { ticket: "NX-1" }),
   ];
   const config = { ...CONFIG, min_duration_seconds: 600 };
-  const out = renderPlan(plan(events, { min_duration_seconds: 600 }), config).join("\n");
+  const out = renderPreview(plan(events, { min_duration_seconds: 600 }), config).join("\n");
   assert.match(out, /withheld, under the 10m minimum/);
 });
 
