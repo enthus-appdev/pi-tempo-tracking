@@ -264,7 +264,7 @@ test("/tempo status reports the day", async () => {
 test("an unknown verb lists the supported ones", async () => {
   const h = harness();
   await h.run("wat");
-  assert.match(h.notices.join("\n"), /status \| setup \| ticket/);
+  assert.match(h.notices.join("\n"), /status \| plan \| setup \| ticket/);
 });
 
 // --- credentials ---
@@ -302,7 +302,7 @@ test("/tempo setup seeds credentials from Claude Code", async () => {
   // pi keeps its own identity and tuning rather than inheriting Claude's.
   assert.equal(config?.description_prefix, "Pi");
   assert.equal(config?.round_to_minutes, 1);
-  assert.equal(config?.dry_run, true);
+  assert.equal(config?.dry_run, false, "tracking is live by default");
 });
 
 test("declining the seed falls back to the environment", async () => {
@@ -393,11 +393,13 @@ test("status says when tracking is not configured", async () => {
   assert.match(h.notices.join("\n"), /Not configured/);
 });
 
-test("status warns while dry_run is on", async () => {
+test("status warns once dry_run has been turned on", async () => {
   const h = harness({ inputs: ["token-abcdefghij", "557058:x"] });
   await withFetch(200, () => h.run("setup"));
-  await h.run("status");
+  await h.run("dry-run on");
+  h.notices.length = 0;
 
+  await h.run("status");
   assert.match(h.notices.join("\n"), /dry_run is ON/);
 });
 
@@ -465,54 +467,51 @@ async function configured(options: HarnessOptions = {}): Promise<Harness> {
   return h;
 }
 
-test("setup tells you how to leave dry-run", async () => {
+test("setup points at the plan preview", async () => {
   const h = harness({ inputs: ["token-abcdefghij", "557058:x"] });
-  const original = globalThis.fetch;
-  globalThis.fetch = (async () => ({ status: 200 }) as Response) as typeof fetch;
-  try {
-    await h.run("setup");
-  } finally {
-    globalThis.fetch = original;
-  }
-  assert.match(h.notices.join("\n"), /\/tempo dry-run off/);
+  await withFetch(200, () => h.run("setup"));
+  assert.match(h.notices.join("\n"), /\/tempo plan/);
 });
 
 test("/tempo dry-run reports the current state", async () => {
   const h = await configured();
   await h.run("dry-run");
-  assert.match(h.notices.join("\n"), /dry_run is ON/);
+  assert.match(h.notices.join("\n"), /dry_run is OFF/);
 });
 
-test("/tempo dry-run off goes live once confirmed", async () => {
-  const h = await configured({ confirm: true });
-  await h.run("dry-run off");
+test("/tempo dry-run on needs no confirmation", async () => {
+  const h = await configured({ confirm: false });
+  await h.run("dry-run on");
 
+  assert.equal(h.config()?.dry_run, true);
+  assert.match(h.notices.join("\n"), /now ON/);
+});
+
+test("returning to live is confirmed first", async () => {
+  const h = await configured({ confirm: true });
+  await h.run("dry-run on");
+  h.notices.length = 0;
+
+  await h.run("dry-run off");
   assert.equal(h.config()?.dry_run, false);
   assert.match(h.notices.join("\n"), /now OFF/);
 });
 
 test("going live is abandoned if not confirmed", async () => {
   const h = await configured({ confirm: false });
-  await h.run("dry-run off");
-
-  assert.equal(h.config()?.dry_run, true, "must stay safe when the user declines");
-  assert.match(h.notices.join("\n"), /Left dry_run ON/);
-});
-
-test("/tempo dry-run on needs no confirmation", async () => {
-  const h = await configured({ confirm: true });
-  await h.run("dry-run off");
+  await h.run("dry-run on");
   h.notices.length = 0;
 
-  await h.run("dry-run on");
-  assert.equal(h.config()?.dry_run, true);
+  await h.run("dry-run off");
+  assert.equal(h.config()?.dry_run, true, "must stay in dry run when the user declines");
+  assert.match(h.notices.join("\n"), /Left dry_run ON/);
 });
 
 test("a redundant change is reported, not rewritten", async () => {
   const h = await configured();
-  await h.run("dry-run on");
-  assert.match(h.notices.join("\n"), /already ON/);
-  assert.equal(h.config()?.dry_run, true);
+  await h.run("dry-run off");
+  assert.match(h.notices.join("\n"), /already OFF/);
+  assert.equal(h.config()?.dry_run, false);
 });
 
 test("/tempo dry-run rejects a bad argument", async () => {
@@ -520,7 +519,7 @@ test("/tempo dry-run rejects a bad argument", async () => {
   await h.run("dry-run maybe");
 
   assert.match(h.notices.join("\n"), /Usage/);
-  assert.equal(h.config()?.dry_run, true);
+  assert.equal(h.config()?.dry_run, false);
 });
 
 test("/tempo dry-run needs a configuration first", async () => {
@@ -533,4 +532,44 @@ test("dry-run arguments are offered in completions", async () => {
   const h = harness();
   const values = (await h.complete("dry-run "))?.map((i) => i.value) ?? [];
   assert.deepEqual(values.sort(), ["dry-run off", "dry-run on"]);
+});
+
+// --- plan preview ---
+
+test("/tempo plan previews what would be posted", async () => {
+  const h = await configured();
+  await h.fire("input", { source: "interactive" });
+  await h.fire("before_agent_start", {});
+  await h.run("ticket NX-1234");
+  h.notices.length = 0;
+
+  await h.run("plan");
+  const out = h.notices.join("\n");
+  assert.match(out, /Plan for/);
+  assert.match(out, /NX-1234/);
+  assert.match(out, /not checked against Jira/);
+});
+
+test("/tempo plan works before setup", async () => {
+  // Previewing needs no credentials; only posting does.
+  const h = harness();
+  await h.run("plan");
+
+  const out = h.notices.join("\n");
+  assert.match(out, /Plan for/);
+  assert.match(out, /Not configured/);
+});
+
+test("/tempo plan says when a dry run would suppress it", async () => {
+  const h = await configured();
+  await h.run("dry-run on");
+  h.notices.length = 0;
+
+  await h.run("plan");
+  assert.match(h.notices.join("\n"), /would not be posted/);
+});
+
+test("plan is offered in completions", async () => {
+  const h = harness();
+  assert.ok(((await h.complete("pl")) ?? []).some((i) => i.value === "plan"));
 });

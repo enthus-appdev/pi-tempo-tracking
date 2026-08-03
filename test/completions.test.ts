@@ -25,7 +25,7 @@ test("the offered verbs are the ones the command implements", () => {
   // Guards against the list drifting from the handler's switch.
   assert.deepEqual(
     VERBS.map((v) => v.value).sort(),
-    ["clear", "dry-run", "off", "on", "run", "setup", "status", "ticket"],
+    ["clear", "dry-run", "off", "on", "plan", "run", "setup", "status", "ticket"],
   );
 });
 

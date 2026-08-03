@@ -33,7 +33,9 @@ test("buildConfig applies pi's own defaults", () => {
   // 1-minute rounding: pi and Claude post separate worklogs, so 5-minute
   // increments on each would inflate a day spent switching tools.
   assert.equal(config?.round_to_minutes, 1);
-  assert.equal(config?.dry_run, true, "a new install must not post before inspection");
+  // Live by default: an extension that silently does not do the thing it was
+  // installed for is surprising. /tempo plan covers inspection on demand.
+  assert.equal(config?.dry_run, false);
 });
 
 test("buildConfig keeps a personal fallback and drops anything else", () => {
@@ -48,7 +50,8 @@ test("the retired shared fallback is never accepted", () => {
   assert.equal(config?.fallback_ticket, undefined);
 });
 
-test("dry_run can be turned off explicitly", () => {
+test("dry run remains available as an explicit opt-in", () => {
+  assert.equal(buildConfig({ token: TOKEN, accountId: ACCOUNT, dryRun: true })?.dry_run, true);
   assert.equal(buildConfig({ token: TOKEN, accountId: ACCOUNT, dryRun: false })?.dry_run, false);
 });
 

@@ -47,8 +47,13 @@ export function isPersonalFallback(ticket: unknown): ticket is string {
  *
  * `round_to_minutes` is 1 rather than Claude's 5: pi and Claude post separate
  * worklogs, so a 5-minute increment applied to each would inflate a day spent
- * switching between them. `dry_run` starts true so a new install cannot post
- * before its numbers have been inspected.
+ * switching between them.
+ *
+ * `dry_run` defaults to false. An extension that silently does not do the
+ * thing it was installed for is surprising, and inspecting a day no longer
+ * requires a persistent mode now that `/tempo plan` previews on demand. The
+ * flag remains available for anyone rolling this out who wants a quiet first
+ * few days.
  */
 export const PI_DEFAULTS = {
   min_duration_seconds: 300,
@@ -56,7 +61,7 @@ export const PI_DEFAULTS = {
   bridge_minutes: 15,
   tail_minutes: 5,
   description_prefix: "Pi",
-  dry_run: true,
+  dry_run: false,
 } as const;
 
 export interface BuildConfigInput {
