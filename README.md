@@ -33,6 +33,10 @@ Then reload pi (`/reload`) and run:
 /tempo setup
 ```
 
+> pi loads extensions when a session starts, and refreshes git packages on
+> startup. After updating, run `/reload` in any session that was already open —
+> otherwise it keeps running the code it loaded at launch.
+
 Tracking data is written to `~/.pi/agent/tempo-tracking/` (honouring
 `PI_CODING_AGENT_DIR`), kept separate from Claude Code's own ledger.
 
