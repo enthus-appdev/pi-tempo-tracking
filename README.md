@@ -20,8 +20,11 @@ interval.
 
 ## Install
 
+This is an **internal** repository, so install over SSH — pi uses your
+configured SSH keys, while the HTTPS shorthand would prompt for credentials:
+
 ```bash
-pi install git:github.com/enthus-appdev/pi-tempo-tracking
+pi install git:git@github.com:enthus-appdev/pi-tempo-tracking
 ```
 
 Then reload pi (`/reload`) and run:
@@ -63,7 +66,8 @@ The config is written owner-only (`0600`) to
 ## Commands
 
 ```text
-/tempo status            show today's tracked attention
+/tempo status            show today's tracked attention and config state
+/tempo setup             configure the Tempo token (see Credentials)
 /tempo ticket NX-1234    book this session to a specific ticket
 /tempo clear             drop the override, back to automatic detection
 /tempo on | off          enable or disable tracking
@@ -72,14 +76,20 @@ The config is written owner-only (`0600`) to
 
 ## Ticket detection
 
-In priority order: session override, git branch, ticket-acting `atl`/`gh`
+Planned priority order: session override, git branch, ticket-acting `atl`/`gh`
 command, nearest `.tempo-ticket` file, personal fallback ticket.
+
+Only the first and third are captured today — `/tempo ticket` overrides and
+ticket keys seen in ticket-acting commands are written to the ledger as
+evidence. Branch inspection, `.tempo-ticket` lookup and fallback selection all
+happen during reconciliation, which is not implemented yet.
 
 ## Privacy
 
-The ledger records only a timestamp, source, session id, event kind, directory
-and an optional ticket key. Prompt text, command text, tool output and file
-contents are never written.
+The ledger records only a timestamp, source, session id, event kind, directory,
+a headless flag and an optional ticket key. Prompt text, command text, tool
+output and file contents are never written, and a test asserts no classifier
+can copy them in.
 
 ## Development
 
