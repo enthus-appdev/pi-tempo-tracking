@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 
 import {
+  claudeTrackingRoot,
   configFile,
   disabledMarker,
   ledgerDir,
@@ -39,6 +40,13 @@ test("tracking root stays separate from Claude Code's", () => {
   const root = trackingRoot({}, "/home/dev");
   assert.ok(!root.includes(".claude"));
   assert.ok(root.startsWith(join("/home/dev", ".pi")));
+});
+
+test("claudeTrackingRoot points at Claude Code's own tree", () => {
+  const claude = claudeTrackingRoot("/home/dev");
+  assert.equal(claude, join("/home/dev", ".claude", "tempo-tracking"));
+  // Arbitration reads it, but pi must never write its ledger there.
+  assert.notEqual(claude, trackingRoot({}, "/home/dev"));
 });
 
 test("localDay formats a zero-padded local calendar date", () => {

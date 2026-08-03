@@ -35,6 +35,17 @@ export function trackingRoot(env: Env = process.env, home: string = homedir()): 
   return join(piConfigDir(env, home), TRACKING_DIR_NAME);
 }
 
+/**
+ * Claude Code's tracking root.
+ *
+ * Read-only from pi's side, and only for arbitration: attention has to be
+ * resolved across both agents on one timeline, otherwise each ledger could
+ * independently claim the same wall-clock interval.
+ */
+export function claudeTrackingRoot(home: string = homedir()): string {
+  return join(home, ".claude", TRACKING_DIR_NAME);
+}
+
 export function ledgerDir(root: string): string {
   return join(root, "ledger");
 }
