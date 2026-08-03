@@ -24,9 +24,41 @@ interval.
 pi install git:github.com/enthus-appdev/pi-tempo-tracking
 ```
 
-Then reload pi (`/reload`). Tracking data is written to
-`~/.pi/agent/tempo-tracking/` (honouring `PI_CODING_AGENT_DIR`), kept separate
-from Claude Code's own ledger.
+Then reload pi (`/reload`) and run:
+
+```text
+/tempo setup
+```
+
+Tracking data is written to `~/.pi/agent/tempo-tracking/` (honouring
+`PI_CODING_AGENT_DIR`), kept separate from Claude Code's own ledger.
+
+## Credentials
+
+Two are needed:
+
+| Credential | Used for | Where it comes from |
+| --- | --- | --- |
+| Tempo API token | Posting worklogs to `api.tempo.io` | Jira → Apps → Tempo → Settings (gear, bottom-left) → API Integration |
+| `atl` OAuth | Resolving `NX-1234` to a numeric issue id | `atl auth login` — Tempo's API takes an issue id, not a key |
+
+`/tempo setup` resolves the token in this order:
+
+1. **Reuse Claude Code's** existing token and Jira account id, if present and
+   confirmed. pi still writes its own file, so it can be rotated or disabled
+   independently.
+2. **`TEMPO_API_TOKEN` / `JIRA_ACCOUNT_ID`** environment variables, which keep
+   the secret out of the terminal.
+3. **Prompt**, as a last resort. The token is visible while typing.
+
+The token is verified against Tempo before saving. A rejected token is never
+written; a token that could not be checked (offline, API error) is saved only
+after you confirm, so a working credential is not discarded over a network
+blip.
+
+The config is written owner-only (`0600`) to
+`~/.pi/agent/tempo-tracking/config.json` and starts with `dry_run: true`, so
+**nothing is posted until you turn that off**.
 
 ## Commands
 

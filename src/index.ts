@@ -20,9 +20,17 @@ import {
   classifyToolResult,
   classifyUserBash,
 } from "./classify.ts";
+import {
+  buildConfig,
+  readConfig,
+  seedFromConfig,
+  verifyTempoToken,
+  writeConfig,
+} from "./config.ts";
 import { appendEvent, piSessionId, readLedger, type LedgerEvent } from "./ledger.ts";
 import {
   claudeTrackingRoot,
+  configFile,
   disabledMarker,
   ledgerFile,
   localDay,
@@ -172,12 +180,104 @@ export default function (pi: ExtensionAPI) {
 
         switch (verb) {
           case "status": {
+            const lines = renderStatus(todaysEvents(day), {
+              day,
+              disabled: isDisabled(),
+              source: "pi",
+            });
+            const config = readConfig(configFile(root));
+            if (!config) {
+              lines.push("", "Not configured — run /tempo setup to add a Tempo token.");
+            } else if (config.dry_run) {
+              lines.push("", "dry_run is ON — nothing is posted to Tempo.");
+            }
+            notify(lines.join("\n"));
+            return;
+          }
+
+          case "setup": {
+            if (!ctx.hasUI) {
+              notify("Setup needs an interactive session.", "error");
+              return;
+            }
+
+            const target = configFile(root);
+            if (readConfig(target)) {
+              const again = await ctx.ui.confirm("Tempo already configured", `Reconfigure ${target}?`);
+              if (!again) {
+                notify("Keeping the existing configuration.");
+                return;
+              }
+            }
+
+            let token: string | undefined;
+            let accountId: string | undefined;
+            let fallbackTicket: string | undefined;
+
+            // Preferred path: the developer already authenticated Claude Code,
+            // so the token never has to be typed into a terminal.
+            const seed = seedFromConfig(readConfig(configFile(claudeTrackingRoot())));
+            if (seed) {
+              const reuse = await ctx.ui.confirm(
+                "Reuse Claude Code credentials?",
+                "Copy the existing Tempo token and Jira account id into pi's own config. pi keeps a separate file, so it can be rotated or disabled independently.",
+              );
+              if (reuse) {
+                token = seed.token;
+                accountId = seed.accountId;
+                fallbackTicket = seed.fallbackTicket;
+              }
+            }
+
+            // Then the environment, which keeps the secret out of the TUI.
+            token ??= process.env.TEMPO_API_TOKEN?.trim() || undefined;
+            accountId ??= process.env.JIRA_ACCOUNT_ID?.trim() || undefined;
+
+            if (!token) {
+              token = (
+                await ctx.ui.input(
+                  "Tempo API token (visible while typing):",
+                  "Jira > Apps > Tempo > Settings > API Integration",
+                )
+              )?.trim();
+            }
+            if (!accountId) {
+              accountId = (await ctx.ui.input("Jira account id:", "e.g. 557058:0000-0000"))?.trim();
+            }
+
+            if (!token || !accountId) {
+              notify("Setup cancelled — both a Tempo token and a Jira account id are required.", "error");
+              return;
+            }
+
+            const verdict = await verifyTempoToken(token);
+            if (verdict === "unauthorized") {
+              notify("Tempo rejected that token — nothing was saved.", "error");
+              return;
+            }
+            if (verdict === "unreachable") {
+              // Offline is not the same as wrong; let the developer decide
+              // rather than discarding a credential that may be fine.
+              const anyway = await ctx.ui.confirm(
+                "Could not reach Tempo",
+                "The token could not be verified (network or API error). Save it anyway?",
+              );
+              if (!anyway) return;
+            }
+
+            const config = buildConfig({ token, accountId, fallbackTicket });
+            if (!config) {
+              notify("Setup failed — credentials were empty.", "error");
+              return;
+            }
+            writeConfig(target, config);
+
             notify(
-              renderStatus(todaysEvents(day), {
-                day,
-                disabled: isDisabled(),
-                source: "pi",
-              }).join("\n"),
+              [
+                `Saved ${target} (owner-only).`,
+                verdict === "valid" ? "Token verified against Tempo." : "Token saved unverified.",
+                "dry_run is ON — nothing will be posted until you turn it off.",
+              ].join("\n"),
             );
             return;
           }
@@ -224,13 +324,14 @@ export default function (pi: ExtensionAPI) {
 
           case "run": {
             // The reconciler (Jira resolution, Tempo POST/PUT, scheduling)
-            // is the next milestone; capture and accounting land first.
+            // is the next milestone; capture, accounting and credentials
+            // land first.
             notify("Reconciliation is not wired up yet in this version — see docs/DESIGN.md.", "error");
             return;
           }
 
           default:
-            notify("Verbs: status | ticket NX-1234 | clear | run | on | off", "error");
+            notify("Verbs: status | setup | ticket NX-1234 | clear | run | on | off", "error");
         }
       } catch {
         notify("Tempo command failed.", "error");

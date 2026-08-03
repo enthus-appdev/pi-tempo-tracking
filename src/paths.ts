@@ -38,12 +38,17 @@ export function trackingRoot(env: Env = process.env, home: string = homedir()): 
 /**
  * Claude Code's tracking root.
  *
- * Read-only from pi's side, and only for arbitration: attention has to be
- * resolved across both agents on one timeline, otherwise each ledger could
- * independently claim the same wall-clock interval.
+ * Read-only from pi's side, and only for arbitration and one-time credential
+ * seeding: attention has to be resolved across both agents on one timeline,
+ * otherwise each ledger could independently claim the same wall-clock
+ * interval.
+ *
+ * Honours CLAUDE_CONFIG_DIR the way Claude Code itself does, so a relocated
+ * Claude config is still found.
  */
-export function claudeTrackingRoot(home: string = homedir()): string {
-  return join(home, ".claude", TRACKING_DIR_NAME);
+export function claudeTrackingRoot(env: Env = process.env, home: string = homedir()): string {
+  const override = env.CLAUDE_CONFIG_DIR?.trim();
+  return join(override || join(home, ".claude"), TRACKING_DIR_NAME);
 }
 
 export function ledgerDir(root: string): string {

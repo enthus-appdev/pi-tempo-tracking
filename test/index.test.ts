@@ -8,31 +8,53 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import extension from "../src/index.ts";
+import { readConfig } from "../src/config.ts";
 import { readLedger, type LedgerEvent } from "../src/ledger.ts";
-import { disabledMarker, ledgerFile, localDay, trackingRoot } from "../src/paths.ts";
+import { configFile, disabledMarker, ledgerFile, localDay, trackingRoot } from "../src/paths.ts";
 
 type Handler = (event: any, ctx: any) => unknown;
+
+interface HarnessOptions {
+  mode?: string;
+  sessionId?: string;
+  /** Answer for every ctx.ui.confirm dialog. */
+  confirm?: boolean;
+  /** Queued answers for successive ctx.ui.input dialogs. */
+  inputs?: (string | undefined)[];
+  hasUI?: boolean;
+}
 
 interface Harness {
   fire: (name: string, event?: any, ctx?: any) => Promise<void>;
   run: (args: string, ctx?: any) => Promise<void>;
   events: () => LedgerEvent[];
+  writeClaudeConfig: (config: Record<string, unknown>) => void;
+  config: () => ReturnType<typeof readConfig>;
   notices: string[];
   root: string;
 }
 
-function harness(mode = "tui", sessionId: string | undefined = "abc123def"): Harness {
+function harness(options: HarnessOptions = {}): Harness {
+  const { mode = "tui", sessionId = "abc123def", confirm = false, inputs = [], hasUI = true } = options;
+
   const root = mkdtempSync(join(tmpdir(), "pi-tempo-ext-"));
   process.env.PI_CODING_AGENT_DIR = root;
+  // Isolate Claude's tree: without this, setup would read the developer's real
+  // ~/.claude config and its live Tempo token.
+  const claudeDir = mkdtempSync(join(tmpdir(), "pi-tempo-claude-"));
+  process.env.CLAUDE_CONFIG_DIR = claudeDir;
+  delete process.env.TEMPO_API_TOKEN;
+  delete process.env.JIRA_ACCOUNT_ID;
 
   const handlers = new Map<string, Handler>();
   const commands = new Map<string, { handler: (args: string, ctx: any) => Promise<void> }>();
   const notices: string[] = [];
+  const queued = [...inputs];
 
   const fakePi = {
     on: (name: string, fn: Handler) => handlers.set(name, fn),
@@ -43,14 +65,23 @@ function harness(mode = "tui", sessionId: string | undefined = "abc123def"): Har
   const baseCtx = {
     cwd: "/repo",
     mode,
-    hasUI: true,
-    ui: { notify: (m: string) => notices.push(m) },
+    hasUI,
+    ui: {
+      notify: (m: string) => notices.push(m),
+      confirm: async () => confirm,
+      input: async () => queued.shift(),
+    },
     sessionManager: { getSessionId: () => sessionId },
   };
 
   return {
     root,
     notices,
+    writeClaudeConfig: (config) => {
+      mkdirSync(join(claudeDir, "tempo-tracking"), { recursive: true });
+      writeFileSync(join(claudeDir, "tempo-tracking", "config.json"), JSON.stringify(config));
+    },
+    config: () => readConfig(configFile(trackingRoot())),
     fire: async (name, event = {}, ctx = {}) => {
       const fn = handlers.get(name);
       assert.ok(fn, `no handler registered for ${name}`);
@@ -95,7 +126,7 @@ test("an rpc-sourced turn is flagged headless", async () => {
 });
 
 test("a turn in print mode is headless even if input looked interactive", async () => {
-  const h = harness("print");
+  const h = harness({ mode: "print" });
   await h.fire("input", { source: "interactive" });
   await h.fire("before_agent_start", {});
 
@@ -156,7 +187,7 @@ test("the user_bash handler returns nothing so pi keeps its bash backend", async
 });
 
 test("an unusable session id is skipped rather than recorded", async () => {
-  const h = harness("tui", "/home/dev/.pi/agent/sessions/x.jsonl");
+  const h = harness({ sessionId: "/home/dev/.pi/agent/sessions/x.jsonl" });
   await h.fire("session_start", {});
   await h.fire("input", { source: "interactive" });
   await h.fire("before_agent_start", {});
@@ -227,5 +258,139 @@ test("/tempo status reports the day", async () => {
 test("an unknown verb lists the supported ones", async () => {
   const h = harness();
   await h.run("wat");
-  assert.match(h.notices.join("\n"), /status \| ticket/);
+  assert.match(h.notices.join("\n"), /status \| setup \| ticket/);
+});
+
+// --- credentials ---
+
+/** Stub the global fetch that verifyTempoToken resolves at call time. */
+async function withFetch<T>(status: number | Error, body: () => Promise<T>): Promise<T> {
+  const original = globalThis.fetch;
+  globalThis.fetch = (async () => {
+    if (status instanceof Error) throw status;
+    return { status } as Response;
+  }) as typeof fetch;
+  try {
+    return await body();
+  } finally {
+    globalThis.fetch = original;
+  }
+}
+
+test("/tempo setup seeds credentials from Claude Code", async () => {
+  const h = harness({ confirm: true });
+  h.writeClaudeConfig({
+    tempo_api_token: "claude-token-123456",
+    jira_account_id: "557058:abc",
+    fallback_ticket: "NX-42",
+    description_prefix: "Claude Code",
+    round_to_minutes: 5,
+  });
+
+  await withFetch(200, () => h.run("setup"));
+
+  const config = h.config();
+  assert.equal(config?.tempo_api_token, "claude-token-123456");
+  assert.equal(config?.jira_account_id, "557058:abc");
+  assert.equal(config?.fallback_ticket, "NX-42");
+  // pi keeps its own identity and tuning rather than inheriting Claude's.
+  assert.equal(config?.description_prefix, "Pi");
+  assert.equal(config?.round_to_minutes, 1);
+  assert.equal(config?.dry_run, true);
+});
+
+test("declining the seed falls back to the environment", async () => {
+  process.env.TEMPO_API_TOKEN = "env-token-9876543210";
+  process.env.JIRA_ACCOUNT_ID = "557058:env";
+  try {
+    const h = harness({ confirm: false });
+    h.writeClaudeConfig({ tempo_api_token: "claude-token-123456", jira_account_id: "557058:abc" });
+    process.env.TEMPO_API_TOKEN = "env-token-9876543210";
+    process.env.JIRA_ACCOUNT_ID = "557058:env";
+
+    await withFetch(200, () => h.run("setup"));
+
+    assert.equal(h.config()?.tempo_api_token, "env-token-9876543210");
+  } finally {
+    delete process.env.TEMPO_API_TOKEN;
+    delete process.env.JIRA_ACCOUNT_ID;
+  }
+});
+
+test("setup prompts when there is nothing to seed from", async () => {
+  const h = harness({ inputs: ["typed-token-0001", "557058:typed"] });
+  await withFetch(200, () => h.run("setup"));
+
+  assert.equal(h.config()?.tempo_api_token, "typed-token-0001");
+  assert.equal(h.config()?.jira_account_id, "557058:typed");
+});
+
+test("a rejected token is never written to disk", async () => {
+  const h = harness({ inputs: ["bad-token", "557058:typed"] });
+  await withFetch(401, () => h.run("setup"));
+
+  assert.equal(h.config(), null);
+  assert.match(h.notices.join("\n"), /rejected/i);
+});
+
+test("an unverifiable token is saved only if confirmed", async () => {
+  // Offline must not be treated as a bad credential.
+  const declining = harness({ inputs: ["maybe-good-token", "557058:x"], confirm: false });
+  await withFetch(new Error("ENOTFOUND"), () => declining.run("setup"));
+  assert.equal(declining.config(), null);
+
+  const accepting = harness({ inputs: ["maybe-good-token", "557058:x"], confirm: true });
+  await withFetch(new Error("ENOTFOUND"), () => accepting.run("setup"));
+  assert.equal(accepting.config()?.tempo_api_token, "maybe-good-token");
+});
+
+test("cancelling either prompt aborts setup", async () => {
+  const h = harness({ inputs: [undefined, undefined] });
+  await withFetch(200, () => h.run("setup"));
+
+  assert.equal(h.config(), null);
+  assert.match(h.notices.join("\n"), /cancelled/i);
+});
+
+test("setup refuses to run without a UI", async () => {
+  // In print/JSON mode there is no UI to prompt with, and notify is a no-op
+  // there too, so the only observable contract is that setup writes nothing
+  // and does not throw.
+  const h = harness({ hasUI: false });
+  await assert.doesNotReject(() => h.run("setup"));
+
+  assert.equal(h.config(), null);
+  assert.equal(h.notices.length, 0);
+});
+
+test("an existing config is kept unless reconfigure is confirmed", async () => {
+  const h = harness({ inputs: ["first-token-000", "557058:one"], confirm: false });
+  await withFetch(200, () => h.run("setup"));
+  assert.equal(h.config()?.tempo_api_token, "first-token-000");
+
+  // Same root, second run: declining the reconfigure prompt must not clobber.
+  process.env.PI_CODING_AGENT_DIR = h.root;
+  await withFetch(200, () => h.run("setup"));
+  assert.equal(h.config()?.tempo_api_token, "first-token-000");
+});
+
+test("the token is never echoed back through notifications", async () => {
+  const h = harness({ inputs: ["super-secret-token", "557058:x"] });
+  await withFetch(200, () => h.run("setup"));
+
+  assert.ok(!h.notices.join("\n").includes("super-secret-token"));
+});
+
+test("status says when tracking is not configured", async () => {
+  const h = harness();
+  await h.run("status");
+  assert.match(h.notices.join("\n"), /Not configured/);
+});
+
+test("status warns while dry_run is on", async () => {
+  const h = harness({ inputs: ["token-abcdefghij", "557058:x"] });
+  await withFetch(200, () => h.run("setup"));
+  await h.run("status");
+
+  assert.match(h.notices.join("\n"), /dry_run is ON/);
 });

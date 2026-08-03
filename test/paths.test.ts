@@ -43,10 +43,17 @@ test("tracking root stays separate from Claude Code's", () => {
 });
 
 test("claudeTrackingRoot points at Claude Code's own tree", () => {
-  const claude = claudeTrackingRoot("/home/dev");
+  const claude = claudeTrackingRoot({}, "/home/dev");
   assert.equal(claude, join("/home/dev", ".claude", "tempo-tracking"));
   // Arbitration reads it, but pi must never write its ledger there.
   assert.notEqual(claude, trackingRoot({}, "/home/dev"));
+});
+
+test("claudeTrackingRoot honours CLAUDE_CONFIG_DIR", () => {
+  assert.equal(
+    claudeTrackingRoot({ CLAUDE_CONFIG_DIR: "/relocated" }, "/home/dev"),
+    join("/relocated", "tempo-tracking"),
+  );
 });
 
 test("localDay formats a zero-padded local calendar date", () => {
