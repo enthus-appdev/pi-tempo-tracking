@@ -107,7 +107,7 @@ posting, and asks for confirmation first.
 /tempo clear             drop the override, back to automatic detection
 /tempo dry-run [on|off]  show or change whether worklogs are actually posted
 /tempo on | off          enable or disable tracking
-/tempo run               not available yet (reconciler pending)
+/tempo reconcile         post tracked time to Tempo now (not available yet)
 ```
 
 ## Ticket detection

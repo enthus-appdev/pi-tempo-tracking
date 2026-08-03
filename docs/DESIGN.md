@@ -238,7 +238,7 @@ Supported verbs should match Claude:
 /tempo status
 /tempo ticket NX-1234
 /tempo clear
-/tempo run [--dry-run]
+/tempo reconcile
 /tempo on
 /tempo off
 ```
@@ -310,7 +310,7 @@ Migration rules:
 - Refresh the existing Claude-only plist in place instead of installing a second competing agent.
 - Keep backward-compatible Claude CLI/reconciler wrappers during migration.
 - Do not delete the old deployment until the coordinator and profile manifest are valid.
-- On non-macOS systems, `/tempo run` remains the supported manual path unless a future systemd/cron installer is designed.
+- On non-macOS systems, `/tempo reconcile` remains the supported manual path unless a future systemd/cron installer is designed.
 
 ## Failure and privacy properties
 
@@ -369,7 +369,7 @@ Migration rules:
 3. Work in one Jira branch through both Claude Code and Pi.
 4. Exercise direct prompts, tools, `ask_user_question`, and `!` commands.
 5. Set and clear a Pi session override.
-6. Run `/tempo run --dry-run`.
+6. Run `/tempo preview`, then `/tempo reconcile`.
 7. Verify separate Claude/Pi plans and descriptions.
 8. Verify their combined seconds do not exceed the global attention timeline.
 9. Compare one pilot day against expected manual time before disabling dry-run.

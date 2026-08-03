@@ -441,17 +441,20 @@ export default function (pi: ExtensionAPI) {
             return;
           }
 
-          case "run": {
+          case "reconcile": {
             // The reconciler (Jira resolution, Tempo POST/PUT, scheduling)
-            // is the next milestone; capture, accounting and credentials
-            // land first.
-            notify("Reconciliation is not wired up yet in this version — see docs/DESIGN.md.", "error");
+            // is the next milestone; capture, accounting, credentials and the
+            // preview land first.
+            notify(
+              "Reconciling is not wired up yet — use /tempo preview to see what it would post.",
+              "error",
+            );
             return;
           }
 
           default:
             notify(
-              "Verbs: status | preview | setup | ticket NX-1234 | clear | dry-run [on|off] | run | on | off",
+              "Verbs: status | preview | setup | ticket NX-1234 | clear | dry-run [on|off] | reconcile | on | off",
               "error",
             );
         }

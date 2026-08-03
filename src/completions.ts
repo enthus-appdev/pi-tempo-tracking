@@ -29,7 +29,7 @@ export const VERBS: Verb[] = [
   { value: "ticket", description: "Book this session to a ticket, e.g. ticket NX-1234" },
   { value: "clear", description: "Drop the override, back to automatic detection" },
   { value: "dry-run", description: "Show or change whether worklogs are actually posted" },
-  { value: "run", description: "Reconcile now (not available yet)" },
+  { value: "reconcile", description: "Post tracked time to Tempo now (not available yet)" },
   { value: "on", description: "Enable tracking" },
   { value: "off", description: "Disable tracking" },
 ];

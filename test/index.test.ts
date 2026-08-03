@@ -413,7 +413,7 @@ test("/tempo exposes its subcommands through completions", async () => {
 
   assert.ok(items && items.length > 0);
   const values = items.map((i) => i.value);
-  for (const verb of ["status", "setup", "ticket", "clear", "run", "on", "off"]) {
+  for (const verb of ["status", "preview", "setup", "ticket", "clear", "reconcile", "on", "off"]) {
     assert.ok(values.includes(verb), `${verb} is not offered`);
   }
 });
