@@ -1,0 +1,27 @@
+{
+  "name": "pi-tempo-tracking",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Native pi extension for attention-based Tempo time tracking",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "node --test 'test/**/*.test.ts'"
+  },
+  "keywords": [
+    "pi-package",
+    "pi",
+    "pi-coding-agent",
+    "extension",
+    "tempo",
+    "time-tracking"
+  ],
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ]
+  }
+}

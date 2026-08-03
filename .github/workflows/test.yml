@@ -1,0 +1,22 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ${{ vars.CI_RUNNER_DEFAULT || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      # No runtime or dev dependencies: the extension imports only node
+      # builtins plus type-only pi types, and tests run on node's built-in
+      # test runner with native TypeScript type stripping.
+      - name: Run tests
+        run: npm test
