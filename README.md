@@ -10,8 +10,12 @@ agent turns run unattended.
 
 ## Status
 
-Early implementation. See [`docs/DESIGN.md`](docs/DESIGN.md) for the full design,
-including how pi and Claude Code are reconciled without double-booking the same
+Capture and accounting are implemented and tested. **Reconciliation — Jira
+resolution, posting to Tempo, and scheduling — is not wired up yet**, so nothing
+is sent to Tempo by this version.
+
+See [`docs/DESIGN.md`](docs/DESIGN.md) for the full design, including how pi and
+Claude Code are arbitrated on one timeline so they cannot double-book the same
 interval.
 
 ## Install
@@ -20,17 +24,18 @@ interval.
 pi install git:github.com/enthus-appdev/pi-tempo-tracking
 ```
 
-Then reload pi (`/reload`) and configure a Tempo token via
-`~/.pi/agent/tempo-tracking/config.json`.
+Then reload pi (`/reload`). Tracking data is written to
+`~/.pi/agent/tempo-tracking/` (honouring `PI_CODING_AGENT_DIR`), kept separate
+from Claude Code's own ledger.
 
 ## Commands
 
 ```text
-/tempo status            show today's tracked attention and posted worklogs
+/tempo status            show today's tracked attention
 /tempo ticket NX-1234    book this session to a specific ticket
 /tempo clear             drop the override, back to automatic detection
-/tempo run [--dry-run]   reconcile now
 /tempo on | off          enable or disable tracking
+/tempo run               not available yet (reconciler pending)
 ```
 
 ## Ticket detection
