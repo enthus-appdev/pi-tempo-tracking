@@ -20,7 +20,7 @@ import {
   classifyToolResult,
   classifyUserBash,
 } from "./classify.ts";
-import { completeArguments } from "./completions.ts";
+import { completeArguments, VERBS } from "./completions.ts";
 import {
   buildConfig,
   PI_DEFAULTS,
@@ -141,6 +141,45 @@ export function ticketSuggestions(cwd: string): string[] {
   }
 }
 
+/**
+ * Ask which action to run.
+ *
+ * Argument completion alone is not a reliable way to discover subcommands: pi
+ * cancels the popup as soon as a completion is accepted and inserts no
+ * trailing space, so choosing a verb hides whatever it takes next. Running the
+ * command therefore has to reveal its own options. Completion stays as the
+ * fast path for anyone who already knows them.
+ *
+ * Uses plain `select` rather than a custom SelectList component so this keeps
+ * working outside the TUI and pulls in no TUI dependencies; the description
+ * rides along in the label.
+ */
+async function chooseVerb(ctx: {
+  ui: { select: (title: string, options: string[]) => Promise<string | undefined> };
+}): Promise<string | undefined> {
+  const labels = VERBS.map((verb) => `${verb.value} — ${verb.description}`);
+  const chosen = await ctx.ui.select("Tempo time tracking", labels);
+  if (!chosen) return undefined;
+  return VERBS.find((verb) => `${verb.value} — ${verb.description}` === chosen)?.value;
+}
+
+/** Ask whether to post or only compute, showing which is in force. */
+async function chooseDryRun(
+  ctx: { ui: { select: (title: string, options: string[]) => Promise<string | undefined> } },
+  current: boolean,
+): Promise<"on" | "off" | undefined> {
+  const options = [
+    "on — compute worklogs but post nothing",
+    "off — post worklogs to Tempo",
+  ];
+  const chosen = await ctx.ui.select(
+    `Posting is currently ${current ? "OFF (dry_run on)" : "ON (dry_run off)"}`,
+    options,
+  );
+  if (!chosen) return undefined;
+  return chosen.startsWith("on") ? "on" : "off";
+}
+
 export default function (pi: ExtensionAPI) {
   // Whether the turn about to start came from a human typing in the TUI.
   // `input` knows the origin; `before_agent_start` is where a prompt is
@@ -224,7 +263,22 @@ export default function (pi: ExtensionAPI) {
       };
 
       try {
-        const [verb = "status", ...rest] = (args ?? "").trim().split(/\s+/).filter(Boolean);
+        const parts = (args ?? "").trim().split(/\s+/).filter(Boolean);
+        let [verb] = parts;
+        const rest = parts.slice(1);
+
+        // Bare /tempo opens the menu rather than silently running one verb,
+        // so every action is reachable without knowing any of them.
+        if (!verb) {
+          if (!ctx.hasUI) {
+            verb = "status";
+          } else {
+            const chosen = await chooseVerb(ctx);
+            if (!chosen) return;
+            verb = chosen;
+          }
+        }
+
         const root = trackingRoot();
         const day = localDay(new Date());
         const sid = sessionIdOf(ctx);
@@ -334,7 +388,19 @@ export default function (pi: ExtensionAPI) {
           }
 
           case "ticket": {
-            const ticket = rest.find((a) => TICKET_KEY_RE.test(a));
+            let ticket = rest.find((a) => TICKET_KEY_RE.test(a));
+            if (!ticket && ctx.hasUI && rest.length === 0) {
+              // Asking beats rejecting: the key is often the one in the branch.
+              const suggested = ticketSuggestions(ctx.cwd || currentCwd)[0];
+              const typed = (
+                await ctx.ui.input("Ticket key:", suggested ?? "NX-1234")
+              )?.trim();
+              if (typed && TICKET_KEY_RE.test(typed)) ticket = typed;
+              else if (typed) {
+                notify(`"${typed}" is not a ticket key like NX-1234.`, "error");
+                return;
+              }
+            }
             if (!ticket) {
               notify("Usage: /tempo ticket NX-1234", "error");
               return;
@@ -378,7 +444,9 @@ export default function (pi: ExtensionAPI) {
               return;
             }
 
-            const choice = rest[0];
+            // No argument: offer the choice instead of only reporting state,
+            // since selecting the verb from completion hides what it takes.
+            const choice = rest[0] ?? (ctx.hasUI ? await chooseDryRun(ctx, Boolean(config.dry_run)) : undefined);
             if (!choice) {
               notify(
                 config.dry_run

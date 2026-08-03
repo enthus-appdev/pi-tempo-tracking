@@ -26,6 +26,8 @@ interface HarnessOptions {
   confirm?: boolean;
   /** Queued answers for successive ctx.ui.input dialogs. */
   inputs?: (string | undefined)[];
+  /** Answer for ctx.ui.select; receives the offered options. */
+  select?: (title: string, options: string[]) => string | undefined;
   hasUI?: boolean;
 }
 
@@ -41,7 +43,14 @@ interface Harness {
 }
 
 function harness(options: HarnessOptions = {}): Harness {
-  const { mode = "tui", sessionId = "abc123def", confirm = false, inputs = [], hasUI = true } = options;
+  const {
+    mode = "tui",
+    sessionId = "abc123def",
+    confirm = false,
+    inputs = [],
+    hasUI = true,
+    select = () => undefined,
+  } = options;
 
   const root = mkdtempSync(join(tmpdir(), "pi-tempo-ext-"));
   process.env.PI_CODING_AGENT_DIR = root;
@@ -71,6 +80,7 @@ function harness(options: HarnessOptions = {}): Harness {
       notify: (m: string) => notices.push(m),
       confirm: async () => confirm,
       input: async () => queued.shift(),
+      select: async (title: string, opts: string[]) => select(title, opts),
     },
     sessionManager: { getSessionId: () => sessionId },
   };
@@ -574,4 +584,81 @@ test("/tempo preview says when a dry run would suppress it", async () => {
 test("preview is offered in completions", async () => {
   const h = harness();
   assert.ok(((await h.complete("pre")) ?? []).some((i) => i.value === "preview"));
+});
+
+// --- self-revealing menu ---
+
+test("bare /tempo offers every action with its description", async () => {
+  let offered: string[] = [];
+  const h = harness({ select: (_t, opts) => { offered = opts; return undefined; } });
+  await h.run("");
+
+  for (const verb of ["status", "preview", "setup", "ticket", "clear", "dry-run", "reconcile", "on", "off"]) {
+    assert.ok(offered.some((o) => o.startsWith(`${verb} `)), `${verb} missing from the menu`);
+  }
+  assert.ok(offered.every((o) => o.includes(" — ")), "every entry should explain itself");
+});
+
+test("choosing from the menu runs that action", async () => {
+  const h = harness({ select: (_t, opts) => opts.find((o) => o.startsWith("status ")) });
+  await h.run("");
+  assert.match(h.notices.join("\n"), /attention time per session/);
+});
+
+test("cancelling the menu does nothing", async () => {
+  const h = harness({ select: () => undefined });
+  await h.run("");
+  assert.equal(h.notices.length, 0);
+});
+
+test("bare /tempo falls back to status without a UI", async () => {
+  const h = harness({ hasUI: false });
+  await assert.doesNotReject(() => h.run(""));
+});
+
+test("bare /tempo dry-run offers the choice and applies it", async () => {
+  const h = await configured({ select: (_t, opts) => opts.find((o) => o.startsWith("on ")) });
+  await h.run("dry-run");
+
+  assert.equal(h.config()?.dry_run, true);
+  assert.match(h.notices.join("\n"), /now ON/);
+});
+
+test("the dry-run choice names the current state", async () => {
+  let title = "";
+  const h = await configured({ select: (t) => { title = t; return undefined; } });
+  await h.run("dry-run");
+  assert.match(title, /currently ON \(dry_run off\)/);
+});
+
+test("cancelling the dry-run choice reports state and changes nothing", async () => {
+  const h = await configured({ select: () => undefined });
+  await h.run("dry-run");
+
+  assert.equal(h.config()?.dry_run, false);
+  assert.match(h.notices.join("\n"), /dry_run is OFF/);
+});
+
+test("bare /tempo ticket asks for the key", async () => {
+  const h = harness({ inputs: ["NX-4321"] });
+  await h.run("ticket");
+
+  const [override] = h.events();
+  assert.equal(override.kind, "override");
+  assert.equal(override.ticket, "NX-4321");
+});
+
+test("a malformed typed key is rejected, not recorded", async () => {
+  const h = harness({ inputs: ["nonsense"] });
+  await h.run("ticket");
+
+  assert.equal(h.events().length, 0);
+  assert.match(h.notices.join("\n"), /not a ticket key/);
+});
+
+test("cancelling the ticket prompt records nothing", async () => {
+  const h = harness({ inputs: [undefined] });
+  await h.run("ticket");
+
+  assert.equal(h.events().length, 0);
 });

@@ -103,13 +103,16 @@ posting, and asks for confirmation first.
 
 ## Commands
 
+Run `/tempo` on its own to pick an action from a menu — every subcommand is
+listed with what it does. The individual commands are:
+
 ```text
 /tempo status            show today's tracked attention and config state
 /tempo preview           show what would be posted to Tempo today
 /tempo setup             configure the Tempo token (see Credentials)
-/tempo ticket NX-1234    book this session to a specific ticket
+/tempo ticket [NX-1234]  book this session to a ticket; omit the key to be asked
 /tempo clear             drop the override, back to automatic detection
-/tempo dry-run [on|off]  show or change whether worklogs are actually posted
+/tempo dry-run [on|off]  change posting; omit on|off to choose from a menu
 /tempo on | off          enable or disable tracking
 /tempo reconcile         post tracked time to Tempo now (not available yet)
 ```
