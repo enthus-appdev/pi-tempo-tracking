@@ -123,18 +123,22 @@ function cachedBranchTicket(cwd: string): string | null {
   return ticket;
 }
 
-/** Contextual ticket suggestions: current branch first, then the fallback. */
+/**
+ * Contextual ticket suggestions.
+ *
+ * The current branch's key only. The fallback is deliberately NOT offered:
+ * it is the catch-all that unresolved time lands on anyway, so suggesting it
+ * as an override both adds nothing and invites booking real work to the
+ * miscellaneous bucket.
+ */
 export function ticketSuggestions(cwd: string): string[] {
-  const suggestions: string[] = [];
   try {
     const branch = cachedBranchTicket(cwd);
-    if (branch) suggestions.push(branch);
-    const fallback = readConfig(configFile(trackingRoot()))?.fallback_ticket;
-    if (fallback) suggestions.push(fallback);
+    return branch ? [branch] : [];
   } catch {
     // Suggestions are a convenience; never fail the editor over them.
+    return [];
   }
-  return suggestions;
 }
 
 export default function (pi: ExtensionAPI) {

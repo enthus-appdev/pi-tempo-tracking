@@ -33,9 +33,12 @@ export const VERBS: Verb[] = [
   { value: "status", description: "Today's tracked attention and configuration state" },
   { value: "preview", description: "Show what would be posted to Tempo today" },
   { value: "setup", description: "Configure the Tempo API token and Jira account" },
-  { value: "ticket", description: "Book this session to a ticket, e.g. ticket NX-1234" },
+  { value: "ticket", description: "Book this session to a ticket — 'ticket NX-1234'" },
   { value: "clear", description: "Drop the override, back to automatic detection" },
-  { value: "dry-run", description: "Show or change whether worklogs are actually posted" },
+  // The syntax is in the description because pi closes the popup when a
+  // completion is accepted: selecting the bare verb reveals nothing further,
+  // so the argument has to be legible before it is chosen.
+  { value: "dry-run", description: "Posting on/off — 'dry-run' shows state, 'dry-run on|off' changes it" },
   { value: "reconcile", description: "Post tracked time to Tempo now (not available yet)" },
   { value: "on", description: "Enable tracking" },
   { value: "off", description: "Disable tracking" },

@@ -431,8 +431,9 @@ test("completions narrow as you type", async () => {
   assert.equal(await h.complete("nonsense"), null);
 });
 
-test("a configured fallback ticket is offered as a suggestion", async () => {
-  // Confirmed seeding is what carries the fallback across from Claude Code.
+test("the fallback ticket is never offered as a suggestion", async () => {
+  // The fallback is where unresolved time lands automatically. Offering it as
+  // an override adds nothing and invites booking real work to the catch-all.
   const h = harness({ confirm: true });
   h.writeClaudeConfig({
     tempo_api_token: "claude-token-123456",
@@ -449,8 +450,9 @@ test("a configured fallback ticket is offered as a suggestion", async () => {
   }
 
   const values = (await h.complete("ticket "))?.map((i) => i.value) ?? [];
-  assert.ok(values.includes("ticket NX-42"), `expected the fallback, got ${JSON.stringify(values)}`);
+  assert.ok(!values.includes("ticket NX-42"), `fallback leaked into suggestions: ${JSON.stringify(values)}`);
 });
+
 
 // --- dry-run gate ---
 
