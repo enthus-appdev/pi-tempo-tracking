@@ -11,8 +11,10 @@ import { branchTicket } from "../src/git.ts";
 const values = (items: ReturnType<typeof completeArguments>) => (items ?? []).map((i) => i.value);
 
 test("an empty prefix offers every verb", () => {
-  const items = completeArguments("");
-  assert.deepEqual(values(items).sort(), VERBS.map((v) => v.value).sort());
+  const offered = values(completeArguments(""));
+  for (const verb of VERBS) {
+    assert.ok(offered.includes(verb.value), `${verb.value} is not offered`);
+  }
 });
 
 test("every verb carries a description", () => {
@@ -39,9 +41,20 @@ test("no match returns null rather than an empty list", () => {
   assert.equal(completeArguments("zzz"), null);
 });
 
-test("ticket suggestions appear only while typing a ticket", () => {
-  assert.ok(!values(completeArguments("", ["NX-1"])).includes("ticket NX-1"));
-  assert.ok(values(completeArguments("ticket", ["NX-1"])).includes("ticket NX-1"));
+test("every offered completion is runnable as typed", () => {
+  // pi appends no space after completing an argument, so accepting a bare
+  // verb that needs one leaves a dead end with the popup closed. Verbs taking
+  // an argument must therefore also be offered in complete form.
+  const offered = values(completeArguments("", ["NX-1"]));
+  assert.ok(offered.includes("dry-run on"));
+  assert.ok(offered.includes("dry-run off"));
+  assert.ok(offered.includes("ticket NX-1"));
+});
+
+test("argument forms are grouped under their verb", () => {
+  const offered = values(completeArguments("", ["NX-1"]));
+  assert.equal(offered.indexOf("dry-run on"), offered.indexOf("dry-run") + 1);
+  assert.equal(offered.indexOf("ticket NX-1"), offered.indexOf("ticket") + 1);
 });
 
 test("suggestions complete as whole argument strings", () => {
@@ -56,9 +69,9 @@ test("duplicate and empty suggestions are dropped", () => {
   assert.deepEqual(values(completeArguments("ticket ", ["NX-1", "NX-1", ""])), ["ticket NX-1"]);
 });
 
-test("a suggestion is labelled by its key, not the whole argument", () => {
+test("a ticket suggestion reads as the command it will insert", () => {
   const [item] = completeArguments("ticket ", ["NX-1234"]) ?? [];
-  assert.equal(item.label, "NX-1234");
+  assert.equal(item.label, "ticket NX-1234");
   assert.equal(item.value, "ticket NX-1234");
 });
 

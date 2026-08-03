@@ -8,6 +8,13 @@
  * Completion values are *whole argument strings*, matched against the argument
  * prefix with `startsWith`. That keeps one uniform rule for both the verb list
  * and richer suggestions like `ticket NX-1234`.
+ *
+ * Verbs that take an argument are ALSO offered in their complete form. pi
+ * appends a space after completing a command name, which opens this list, but
+ * not after completing an argument: accepting a bare `dry-run` leaves
+ * `/tempo dry-run` with the popup closed and the cursor flush against the
+ * text. It looks finished, so the argument is never discovered. Offering
+ * `dry-run on` directly means every suggestion is runnable as-is.
  */
 
 /** Structurally compatible with pi-tui's AutocompleteItem. */
@@ -50,26 +57,28 @@ const DRY_RUN_ARGS: CompletionItem[] = [
  * pi expects to mean "no completions".
  */
 export function completeArguments(prefix: string, ticketKeys: string[] = []): CompletionItem[] | null {
-  const items: CompletionItem[] = VERBS.map((verb) => ({
-    value: verb.value,
-    label: verb.value,
-    description: verb.description,
-  }));
+  const items: CompletionItem[] = [];
+  const seen = new Set<string>();
 
-  if (prefix.startsWith("dry-run")) {
-    items.push(...DRY_RUN_ARGS);
-  }
+  // Each verb is followed by its concrete forms, so the argument is visible
+  // next to the verb it belongs to rather than stranded at the end.
+  for (const verb of VERBS) {
+    items.push({ value: verb.value, label: verb.value, description: verb.description });
 
-  if (prefix.startsWith("ticket")) {
-    const seen = new Set<string>();
-    for (const key of ticketKeys) {
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
-      items.push({
-        value: `ticket ${key}`,
-        label: key,
-        description: "Book this session to this ticket",
-      });
+    if (verb.value === "dry-run") {
+      items.push(...DRY_RUN_ARGS);
+    }
+
+    if (verb.value === "ticket") {
+      for (const key of ticketKeys) {
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        items.push({
+          value: `ticket ${key}`,
+          label: `ticket ${key}`,
+          description: "Book this session to this ticket",
+        });
+      }
     }
   }
 
