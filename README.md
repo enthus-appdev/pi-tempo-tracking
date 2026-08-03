@@ -103,8 +103,8 @@ posting, and asks for confirmation first.
 
 ## Commands
 
-Run `/tempo` on its own to open the settings panel: tracking on/off, posting
-live or dry run, and the session's ticket, each switchable in place. Outside an
+Run `/tempo` on its own to open the settings panel: tracking on/off, dry run
+on/off, and the session's ticket, each switchable in place. Outside an
 interactive terminal it falls back to a menu of the commands below.
 
 ```text

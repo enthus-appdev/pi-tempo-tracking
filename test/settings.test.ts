@@ -34,19 +34,26 @@ const row = (rows: ReturnType<typeof buildSettings>, id: string) => rows.find((r
 test("tracking and posting are always shown", () => {
   const rows = buildSettings(state());
   assert.equal(row(rows, "tracking")?.currentValue, "on");
-  assert.equal(row(rows, "posting")?.currentValue, "live");
+  assert.equal(row(rows, "dry-run")?.currentValue, "off");
 });
 
 test("current values reflect the live state", () => {
   const rows = buildSettings(state({ disabled: true, config: { ...CONFIG, dry_run: true } }));
   assert.equal(row(rows, "tracking")?.currentValue, "off");
-  assert.equal(row(rows, "posting")?.currentValue, "dry run");
+  assert.equal(row(rows, "dry-run")?.currentValue, "on");
 });
 
-test("posting reads live/dry run rather than a second on/off", () => {
-  // Two adjacent on/off rows invite reading one as the other; what matters is
-  // whether worklogs reach Tempo.
-  assert.deepEqual(row(buildSettings(state()), "posting")?.values, ["live", "dry run"]);
+test("the dry-run row is named after the config key and command", () => {
+  // dry_run, /tempo dry-run and the docs all use this term; a different word
+  // here would be a fourth name for one concept.
+  const dryRun = row(buildSettings(state()), "dry-run");
+  assert.equal(dryRun?.label, "Dry run");
+  assert.deepEqual(dryRun?.values, ["on", "off"]);
+});
+
+test("the header explains what dry run does", () => {
+  // This, rather than relabelling, is the answer to two similar on/off rows.
+  assert.match(describeSettings(state(), "0m").join("\n"), /Dry run on = .*never sent to Tempo/);
 });
 
 test("the ticket row is hidden when there is nothing to switch to", () => {
@@ -94,13 +101,13 @@ test("tracking toggles map to enable and disable", () => {
   assert.deepEqual(settingEffect("tracking", "on", state()), { kind: "enable-tracking" });
 });
 
-test("posting maps to the dry-run flag", () => {
-  assert.deepEqual(settingEffect("posting", "dry run", state()), { kind: "set-dry-run", dryRun: true });
-  assert.deepEqual(settingEffect("posting", "live", state()), { kind: "set-dry-run", dryRun: false });
+test("the dry-run row maps to the dry_run flag", () => {
+  assert.deepEqual(settingEffect("dry-run", "on", state()), { kind: "set-dry-run", dryRun: true });
+  assert.deepEqual(settingEffect("dry-run", "off", state()), { kind: "set-dry-run", dryRun: false });
 });
 
-test("posting cannot be changed before setup", () => {
-  const effect = settingEffect("posting", "live", state({ config: null }));
+test("dry run cannot be changed before setup", () => {
+  const effect = settingEffect("dry-run", "off", state({ config: null }));
   assert.equal(effect.kind, "rejected");
   assert.match(describeEffect(effect), /\/tempo setup/);
 });
@@ -121,13 +128,13 @@ test("every effect explains itself", () => {
   const effects = [
     settingEffect("tracking", "off", state()),
     settingEffect("tracking", "on", state()),
-    settingEffect("posting", "dry run", state()),
-    settingEffect("posting", "live", state()),
+    settingEffect("dry-run", "on", state()),
+    settingEffect("dry-run", "off", state()),
     settingEffect("ticket", "NX-7", state()),
     settingEffect("ticket", AUTOMATIC, state()),
   ];
   for (const effect of effects) {
     assert.ok(describeEffect(effect).length > 0);
   }
-  assert.match(describeEffect(settingEffect("posting", "live", state())), /sent to Tempo/);
+  assert.match(describeEffect(settingEffect("dry-run", "off", state())), /sent to Tempo/);
 });

@@ -35,9 +35,11 @@ export interface SettingRow {
 /**
  * Rows for the panel.
  *
- * "Posting" is deliberately worded live/dry run rather than on/off: two
- * independent on/off rows next to each other invite reading one as the other,
- * and the distinction that matters is whether worklogs reach Tempo.
+ * The dry-run row is labelled after the thing it actually is. `dry_run` is the
+ * config key, `/tempo dry-run` is the command, and the docs use the same term,
+ * so inventing a different word here would only add a fourth name for one
+ * concept. The header states what it does, which is a better answer to "two
+ * on/off rows look alike" than relabelling one of them.
  */
 export function buildSettings(state: SettingsState): SettingRow[] {
   const rows: SettingRow[] = [
@@ -48,10 +50,10 @@ export function buildSettings(state: SettingsState): SettingRow[] {
       values: ["on", "off"],
     },
     {
-      id: "posting",
-      label: "Posting",
-      currentValue: state.config?.dry_run ? "dry run" : "live",
-      values: ["live", "dry run"],
+      id: "dry-run",
+      label: "Dry run",
+      currentValue: state.config?.dry_run ? "on" : "off",
+      values: ["on", "off"],
     },
   ];
 
@@ -74,7 +76,10 @@ export function buildSettings(state: SettingsState): SettingRow[] {
 
 /** Read-only context shown above the rows. */
 export function describeSettings(state: SettingsState, trackedToday: string): string[] {
-  const lines = [`Tracked today: ${trackedToday}`];
+  const lines = [
+    `Tracked today: ${trackedToday}`,
+    "Dry run on = worklogs are computed but never sent to Tempo.",
+  ];
 
   if (!state.config) {
     lines.push("Not configured — run /tempo setup to add a Tempo token.");
@@ -103,11 +108,11 @@ export function settingEffect(id: string, value: string, state: SettingsState): 
     case "tracking":
       return value === "off" ? { kind: "disable-tracking" } : { kind: "enable-tracking" };
 
-    case "posting":
+    case "dry-run":
       if (!state.config) {
         return { kind: "rejected", reason: "Not configured — run /tempo setup first." };
       }
-      return { kind: "set-dry-run", dryRun: value === "dry run" };
+      return { kind: "set-dry-run", dryRun: value === "on" };
 
     case "ticket":
       return { kind: "set-override", ticket: value === AUTOMATIC ? null : value };
@@ -126,8 +131,8 @@ export function describeEffect(effect: SettingEffect): string {
       return "Tracking disabled — no further events are recorded.";
     case "set-dry-run":
       return effect.dryRun
-        ? "Posting off — worklogs are computed but not sent to Tempo."
-        : "Posting live — worklogs will be sent to Tempo.";
+        ? "Dry run on — worklogs are computed but not sent to Tempo."
+        : "Dry run off — worklogs will be sent to Tempo.";
     case "set-override":
       return effect.ticket
         ? `This session now books to ${effect.ticket}.`
