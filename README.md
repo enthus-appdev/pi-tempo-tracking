@@ -103,10 +103,12 @@ posting, and asks for confirmation first.
 
 ## Commands
 
-Run `/tempo` on its own to pick an action from a menu — every subcommand is
-listed with what it does. The individual commands are:
+Run `/tempo` on its own to open the settings panel: tracking on/off, posting
+live or dry run, and the session's ticket, each switchable in place. Outside an
+interactive terminal it falls back to a menu of the commands below.
 
 ```text
+/tempo config            open the settings panel (same as bare /tempo)
 /tempo status            show today's tracked attention and config state
 /tempo preview           show what would be posted to Tempo today
 /tempo setup             configure the Tempo token (see Credentials)

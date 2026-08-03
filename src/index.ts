@@ -43,7 +43,22 @@ import {
   localDay,
   trackingRoot,
 } from "./paths.ts";
+import {
+  buildSettings,
+  describeEffect,
+  describeSettings,
+  settingEffect,
+  type SettingsState,
+} from "./settings.ts";
 import { renderStatus } from "./status.ts";
+import {
+  attentionWindows,
+  dropHeadlessAttention,
+  formatDuration,
+  secondsPerSession,
+  sessionEvidence,
+  sessionKey,
+} from "./timeline.ts";
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
@@ -180,6 +195,30 @@ async function chooseDryRun(
   return chosen.startsWith("on") ? "on" : "off";
 }
 
+/** The override in force for this session today, if any. */
+function currentOverride(sid: string | null, day: string): string | null {
+  if (!sid) return null;
+  try {
+    const events = readLedger(ledgerFile(trackingRoot(), day), "pi");
+    return sessionEvidence(events).get(sessionKey("pi", sid))?.override ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Attention recorded for pi today, for the panel header. */
+function trackedToday(day: string): string {
+  try {
+    const counted = dropHeadlessAttention(todaysEvents(day));
+    const seconds = secondsPerSession(attentionWindows(counted))
+      .filter((s) => s.source === "pi")
+      .reduce((total, s) => total + s.seconds, 0);
+    return formatDuration(seconds);
+  } catch {
+    return "unknown";
+  }
+}
+
 export default function (pi: ExtensionAPI) {
   // Whether the turn about to start came from a human typing in the TUI.
   // `input` knows the origin; `before_agent_start` is where a prompt is
@@ -267,9 +306,108 @@ export default function (pi: ExtensionAPI) {
         let [verb] = parts;
         const rest = parts.slice(1);
 
+        const root = trackingRoot();
+        const day = localDay(new Date());
+        const sid = sessionIdOf(ctx);
+
+        /**
+         * The settings panel. Most of what this command controls is state
+         * rather than actions, and a panel shows every value at once instead
+         * of requiring each to be discovered before it can be changed.
+         *
+         * The TUI components are imported dynamically: they exist only inside
+         * pi, so a static import would break this package's dependency-free
+         * tests and any non-TUI mode. Falling back to the menu keeps those
+         * working.
+         */
+        const openConfigWindow = async (): Promise<boolean> => {
+          if (ctx.mode !== "tui" || !ctx.hasUI) return false;
+
+          let tuiKit: any;
+          let agentKit: any;
+          try {
+            tuiKit = await import("@earendil-works/pi-tui");
+            agentKit = await import("@earendil-works/pi-coding-agent");
+          } catch {
+            return false;
+          }
+          const { Container, SettingsList, Text } = tuiKit;
+          const { getSettingsListTheme } = agentKit;
+          if (!Container || !SettingsList || !Text || !getSettingsListTheme) return false;
+
+          const readState = (): SettingsState => ({
+            disabled: isDisabled(),
+            config: readConfig(configFile(root)),
+            branchTicket: cachedBranchTicket(ctx.cwd || currentCwd),
+            override: currentOverride(sid, day),
+          });
+
+          const apply = (id: string, value: string) => {
+            const effect = settingEffect(id, value, readState());
+            try {
+              switch (effect.kind) {
+                case "enable-tracking":
+                  rmSync(disabledMarker(root), { force: true });
+                  break;
+                case "disable-tracking":
+                  mkdirSync(root, { recursive: true });
+                  writeFileSync(disabledMarker(root), "");
+                  break;
+                case "set-dry-run":
+                  setDryRun(configFile(root), effect.dryRun);
+                  break;
+                case "set-override":
+                  if (!sid) {
+                    notify("No session id available — cannot set an override.", "error");
+                    return;
+                  }
+                  record(classifyOverride({ sid, ticket: effect.ticket, now: nowSeconds() }));
+                  break;
+                case "rejected":
+                  notify(effect.reason, "error");
+                  return;
+              }
+              notify(describeEffect(effect));
+            } catch {
+              notify("Could not apply that change.", "error");
+            }
+          };
+
+          const state = readState();
+          const rows = buildSettings(state);
+
+          await ctx.ui.custom((_tui: any, theme: any, _kb: any, done: (v?: unknown) => void) => {
+            const container = new Container();
+            container.addChild(new Text(theme.fg("accent", theme.bold("Tempo time tracking")), 1, 1));
+            for (const line of describeSettings(state, trackedToday(day))) {
+              container.addChild(new Text(theme.fg("muted", line), 1, 0));
+            }
+
+            const list = new SettingsList(
+              rows,
+              Math.min(rows.length + 2, 15),
+              getSettingsListTheme(),
+              (id: string, value: string) => apply(id, value),
+              () => done(undefined),
+            );
+            container.addChild(list);
+            container.addChild(
+              new Text(theme.fg("dim", "Actions: /tempo preview · /tempo setup · /tempo reconcile"), 1, 0),
+            );
+
+            return {
+              render: (w: number) => container.render(w),
+              invalidate: () => container.invalidate(),
+              handleInput: (data: string) => list.handleInput?.(data),
+            };
+          });
+          return true;
+        };
+
         // Bare /tempo opens the menu rather than silently running one verb,
         // so every action is reachable without knowing any of them.
         if (!verb) {
+          if (await openConfigWindow()) return;
           if (!ctx.hasUI) {
             verb = "status";
           } else {
@@ -279,11 +417,13 @@ export default function (pi: ExtensionAPI) {
           }
         }
 
-        const root = trackingRoot();
-        const day = localDay(new Date());
-        const sid = sessionIdOf(ctx);
-
         switch (verb) {
+          case "config": {
+            if (await openConfigWindow()) return;
+            notify("The settings panel needs an interactive terminal.", "error");
+            return;
+          }
+
           case "status": {
             const lines = renderStatus(todaysEvents(day), {
               day,

@@ -30,6 +30,7 @@ export interface Verb {
 }
 
 export const VERBS: Verb[] = [
+  { value: "config", description: "Open the settings panel — tracking, posting, session ticket" },
   { value: "status", description: "Today's tracked attention and configuration state" },
   { value: "preview", description: "Show what would be posted to Tempo today" },
   { value: "setup", description: "Configure the Tempo API token and Jira account" },

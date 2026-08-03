@@ -423,7 +423,7 @@ test("/tempo exposes its subcommands through completions", async () => {
 
   assert.ok(items && items.length > 0);
   const values = items.map((i) => i.value);
-  for (const verb of ["status", "preview", "setup", "ticket", "clear", "reconcile", "on", "off"]) {
+  for (const verb of ["config", "status", "preview", "setup", "ticket", "clear", "reconcile", "on", "off"]) {
     assert.ok(values.includes(verb), `${verb} is not offered`);
   }
 });
@@ -593,7 +593,7 @@ test("bare /tempo offers every action with its description", async () => {
   const h = harness({ select: (_t, opts) => { offered = opts; return undefined; } });
   await h.run("");
 
-  for (const verb of ["status", "preview", "setup", "ticket", "clear", "dry-run", "reconcile", "on", "off"]) {
+  for (const verb of ["config", "status", "preview", "setup", "ticket", "clear", "dry-run", "reconcile", "on", "off"]) {
     assert.ok(offered.some((o) => o.startsWith(`${verb} `)), `${verb} missing from the menu`);
   }
   assert.ok(offered.every((o) => o.includes(" — ")), "every entry should explain itself");
