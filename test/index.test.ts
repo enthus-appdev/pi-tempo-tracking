@@ -54,6 +54,7 @@ function harness(options: HarnessOptions = {}): Harness {
 
   const root = mkdtempSync(join(tmpdir(), "pi-tempo-ext-"));
   process.env.PI_CODING_AGENT_DIR = root;
+  delete process.env.TEMPO_STORAGE_DIR;
   // Isolate Claude's tree: without this, setup would read the developer's real
   // ~/.claude config and its live Tempo token.
   const claudeDir = mkdtempSync(join(tmpdir(), "pi-tempo-claude-"));
@@ -135,7 +136,7 @@ test("TEMPO_HEADLESS suppresses every attention path but preserves evidence", as
   }
 });
 
-test("daily storage prefers Pi and falls back only when its ledger is missing", () => {
+test("daily storage uses Pi without automatic upstream fallback", () => {
   harness();
   const day = "2026-09-24";
   const upstream = claudeTrackingRoot();
@@ -143,7 +144,7 @@ test("daily storage prefers Pi and falls back only when its ledger is missing", 
   writeFileSync(ledgerFile(upstream, day), JSON.stringify({
     ts: 60, sid: "upstream", kind: "prompt", client: "Codex",
   }));
-  assert.equal(todaysEvents(day)[0]?.source, "codex");
+  assert.deepEqual(todaysEvents(day), []);
 
   const primary = trackingRoot();
   mkdirSync(join(primary, "ledger"), { recursive: true });
@@ -158,6 +159,29 @@ test("daily storage prefers Pi and falls back only when its ledger is missing", 
     assert.deepEqual(todaysEvents(day), []);
   }
   assert.deepEqual(todaysEvents("2026-09-23"), []);
+});
+
+test("custom storage redirects capture, reads and tracking controls", async () => {
+  const h = harness();
+  const defaultRoot = trackingRoot();
+  const custom = mkdtempSync(join(tmpdir(), "pi-tempo-custom-"));
+  process.env.TEMPO_STORAGE_DIR = custom;
+  try {
+    await h.fire("input", { source: "interactive" });
+    await h.fire("before_agent_start");
+    const day = localDay(new Date());
+    assert.equal(todaysEvents(day).length, 1);
+    assert.ok(existsSync(ledgerFile(custom, day)));
+    assert.equal(existsSync(ledgerFile(defaultRoot, day)), false);
+    await h.run("ticket NX-42");
+    assert.equal(todaysEvents(day).at(-1)?.ticket, "NX-42");
+    await h.run("off");
+    assert.ok(existsSync(disabledMarker(custom)));
+    await h.fire("user_bash", { command: "git status" });
+    assert.equal(todaysEvents(day).length, 2);
+  } finally {
+    delete process.env.TEMPO_STORAGE_DIR;
+  }
 });
 
 test("session start is recorded as evidence", async () => {

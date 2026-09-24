@@ -1,13 +1,12 @@
 /**
  * Filesystem layout for pi-side Tempo tracking.
  *
- * Everything lives under pi's own config root rather than Claude Code's, so
- * the two integrations keep separate ledgers, state and worklogs. Only the
- * attention arbitration step (see docs/DESIGN.md) reads across both.
+ * Defaults to pi's config root. TEMPO_STORAGE_DIR can select a different
+ * tracking root for config, ledgers, state and the disabled marker.
  */
 
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 
 type Env = Record<string, string | undefined>;
 
@@ -30,18 +29,21 @@ export function piConfigDir(env: Env = process.env, home: string = homedir()): s
   return override ? override : join(home, ".pi", "agent");
 }
 
-/** Root of pi's tracking data. */
+/** Tracking root; custom paths must not depend on the session's working directory. */
 export function trackingRoot(env: Env = process.env, home: string = homedir()): string {
-  return join(piConfigDir(env, home), TRACKING_DIR_NAME);
+  const custom = env.TEMPO_STORAGE_DIR?.trim();
+  if (!custom) return join(piConfigDir(env, home), TRACKING_DIR_NAME);
+  if (custom === "~") return home;
+  if (custom.startsWith("~/")) return join(home, custom.slice(2));
+  if (!isAbsolute(custom)) throw new Error("TEMPO_STORAGE_DIR must be an absolute path or start with ~/");
+  return custom;
 }
 
 /**
  * Claude Code's tracking root.
  *
- * Read-only from pi's side, and only for arbitration and one-time credential
- * seeding: attention has to be resolved across both agents on one timeline,
- * otherwise each ledger could independently claim the same wall-clock
- * interval.
+ * Used only for explicit one-time credential seeding. Ledger reads and writes
+ * use trackingRoot; there is no automatic upstream storage fallback.
  *
  * Honours CLAUDE_CONFIG_DIR the way Claude Code itself does, so a relocated
  * Claude config is still found.

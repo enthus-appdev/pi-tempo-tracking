@@ -15,8 +15,8 @@ resolution, posting to Tempo, and scheduling — is not wired up yet**, so nothi
 is sent to Tempo by this version.
 
 See [`docs/DESIGN.md`](docs/DESIGN.md) for the original design proposal.
-Preview and status use Pi's daily ledger, falling back to upstream storage only
-when that file is missing; they do not currently arbitrate across both stores.
+Preview and status use only the selected storage directory; they do not
+merge independent stores.
 
 ## Install
 
@@ -37,8 +37,25 @@ Then reload pi (`/reload`) and run:
 > startup. After updating, run `/reload` in any session that was already open —
 > otherwise it keeps running the code it loaded at launch.
 
-Tracking data is written to `~/.pi/agent/tempo-tracking/` (honouring
+Tracking data defaults to `~/.pi/agent/tempo-tracking/` (honouring
 `PI_CODING_AGENT_DIR`), kept separate from Claude Code's own ledger.
+
+### Storage directory
+
+Set `TEMPO_STORAGE_DIR` before launching Pi to select a custom tracking root:
+
+```bash
+TEMPO_STORAGE_DIR=/absolute/path/to/tempo-tracking pi
+```
+
+Unset or blank means Pi's default storage. Absolute paths and `~/...` are
+accepted; relative paths are rejected to avoid session-dependent locations.
+The directory holds `config.json`, `ledger/`, state and the `.disabled` marker:
+**both reads and writes** use it. There is no automatic upstream fallback.
+Changing the directory does not copy existing data or credentials; run
+`/tempo setup` for a new directory. Restart Pi after changing the environment.
+Use a dedicated directory rather than another tracker's live storage to avoid
+sharing credentials, controls or incompatible reconciliation state.
 
 ## Credentials
 
@@ -64,7 +81,8 @@ after you confirm, so a working credential is not discarded over a network
 blip.
 
 The config is written owner-only (`0600`) to
-`~/.pi/agent/tempo-tracking/config.json`.
+`config.json` in the selected tracking directory (by default
+`~/.pi/agent/tempo-tracking/config.json`).
 
 ## Previewing before it posts
 
@@ -128,12 +146,10 @@ candidate; blocked keys never appear as planned worklogs.
 
 ## Upstream compatibility
 
-Pi's own `tempo-tracking/ledger/` is the primary storage for preview and status.
-Only when the requested day's Pi ledger file is missing do they fall back to
-the shared Claude Code/Codex ledger at `~/.claude/tempo-tracking/ledger/`
-(honouring `CLAUDE_CONFIG_DIR`). An existing empty or malformed Pi ledger does
-not trigger fallback. The stores are not merged, so overlapping attention
-across them is not deduplicated. Codex's upstream `client` field is recognized.
+Events in the selected storage can carry upstream Claude Code/Codex `client`
+fields; these are recognized without overriding an explicit `source`.
+Upstream directories are never read automatically for attention. Claude's
+config is still offered as an explicitly confirmed credential seed during setup.
 
 Launch unattended Pi sessions with `TEMPO_HEADLESS=1` to mark prompts, question
 answers and user-bash events as non-human attention. Tool evidence is retained.

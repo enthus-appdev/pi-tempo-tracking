@@ -101,11 +101,9 @@ function sessionIdOf(ctx: { sessionManager?: { getSessionId?: () => string | und
   }
 }
 
-/** Prefer Pi's daily ledger; upstream storage is a missing-file fallback only. */
+/** Read only the selected storage. Explicitly shared upstream ledgers retain their sources. */
 export function todaysEvents(day: string): LedgerEvent[] {
-  const primary = ledgerFile(trackingRoot(), day);
-  if (existsSync(primary)) return readLedger(primary, "pi");
-  return readLedger(ledgerFile(claudeTrackingRoot(), day), "claude");
+  return readLedger(ledgerFile(trackingRoot(), day), "pi");
 }
 
 const TICKET_KEY_RE = /^[A-Z]+-\d+$/;

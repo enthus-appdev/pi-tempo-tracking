@@ -88,7 +88,9 @@ export function parseLedger(text: string, fallbackSource: EventSource): LedgerEv
       sid: e.sid,
       kind: e.kind,
       // Upstream stores Claude and Codex together, distinguished by client.
-      source: isEventSource(e.source) ? e.source : e.client === "Codex" ? "codex" : fallbackSource,
+      source: isEventSource(e.source) ? e.source
+        : e.client === "Codex" ? "codex"
+        : e.client === "Claude Code" ? "claude" : fallbackSource,
     };
     if (typeof e.dir === "string") event.dir = e.dir;
     if (typeof e.ticketHint === "string") event.ticketHint = e.ticketHint;

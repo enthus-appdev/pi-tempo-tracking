@@ -36,6 +36,13 @@ test("tracking paths hang off the resolved config root", () => {
   assert.equal(disabledMarker(root), join(root, ".disabled"));
 });
 
+test("custom storage overrides the Pi root and accepts home-relative paths", () => {
+  assert.equal(trackingRoot({ TEMPO_STORAGE_DIR: " /data/tempo ", PI_CODING_AGENT_DIR: "/ignored" }), "/data/tempo");
+  assert.equal(trackingRoot({ TEMPO_STORAGE_DIR: "~/tracking" }, "/home/dev"), "/home/dev/tracking");
+  assert.equal(trackingRoot({ TEMPO_STORAGE_DIR: " " }, "/home/dev"), "/home/dev/.pi/agent/tempo-tracking");
+  assert.throws(() => trackingRoot({ TEMPO_STORAGE_DIR: "relative/path" }), /absolute path/);
+});
+
 test("tracking root stays separate from Claude Code's", () => {
   const root = trackingRoot({}, "/home/dev");
   assert.ok(!root.includes(".claude"));
@@ -45,7 +52,7 @@ test("tracking root stays separate from Claude Code's", () => {
 test("claudeTrackingRoot points at Claude Code's own tree", () => {
   const claude = claudeTrackingRoot({}, "/home/dev");
   assert.equal(claude, join("/home/dev", ".claude", "tempo-tracking"));
-  // Arbitration reads it, but pi must never write its ledger there.
+  // Upstream storage is not selected by default.
   assert.notEqual(claude, trackingRoot({}, "/home/dev"));
 });
 
