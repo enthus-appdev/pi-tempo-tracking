@@ -54,11 +54,11 @@ effect immediately, and preferences can be configured before authentication.
 
 Files under `~/.pi/agent/tempo-tracking/` (honouring `PI_CODING_AGENT_DIR`):
 
-| File | Contents | Sync? |
-| --- | --- | --- |
-| `config.json` | Non-secret preferences, including the data directory and fallback issue | Yes |
-| `auth.json` | Tempo token and Jira account id; owner-only (`0600`) | No — keep local |
-| `.disabled` | Local capture-off marker | No |
+| File | Contents |
+| --- | --- |
+| `config.json` | Preferences, including the data directory and fallback issue |
+| `auth.json` | Tempo token and Jira account id; owner-only (`0600`) |
+| `.disabled` | Capture-off marker |
 
 Only tracking data (`ledger/`, state and logs) uses the selected storage
 directory. Changing it does not move existing data or change credentials,
@@ -67,12 +67,10 @@ dedicated directory to avoid incompatible tracking data.
 
 ## Credentials
 
-Two are needed:
-
-| Credential | Used for | Where it comes from |
-| --- | --- | --- |
-| Tempo API token | Posting worklogs to `api.tempo.io` | Jira → Apps → Tempo → Settings (gear, bottom-left) → API Integration |
-| `atl` OAuth | Resolving `NX-1234` to a numeric issue id | `atl auth login` — Tempo's API takes an issue id, not a key |
+Capture and preview need no credentials. `/tempo setup` saves a Tempo API token
+and Jira account id for future posting. Create a token in Jira → Apps → Tempo →
+Settings → API Integration. This version does not resolve issues through Jira
+or post worklogs.
 
 `/tempo setup` resolves the token in this order:
 
@@ -89,7 +87,7 @@ after you confirm, so a working credential is not discarded over a network
 blip.
 
 Credentials are written to `auth.json` in Pi's fixed configuration directory,
-not to the selected data directory. Sync only `config.json`, never `auth.json`.
+not to the selected data directory.
 
 ## Previewing before it posts
 
