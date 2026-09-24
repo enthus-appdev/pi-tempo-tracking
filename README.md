@@ -37,26 +37,33 @@ Then reload pi (`/reload`) and run:
 > startup. After updating, run `/reload` in any session that was already open —
 > otherwise it keeps running the code it loaded at launch.
 
-Tracking data defaults to `~/.pi/agent/tempo-tracking/` (honouring
-`PI_CODING_AGENT_DIR`).
+## Configuration
 
-### Storage directory
+Open `/tempo` (or `/tempo config`) to view and change settings:
 
-Open `/tempo` and select **Storage directory** to change it, or run
-`/tempo storage` to open the same input dialog directly. The settings panel
-shows the current directory, even before credentials are configured.
+| Option | Default | Behavior |
+| --- | --- | --- |
+| **Storage directory** | `~/.pi/agent/tempo-tracking/`, honouring `PI_CODING_AGENT_DIR` | Choose an absolute or `~/...` path for tracking data. Blank restores the default; relative paths are rejected. |
+| **Fallback issue** | None | Assign unresolved time to a personal Jira key. Blank clears it, so unresolved time is dropped. ESD issues and the retired shared fallback are rejected. |
+| **Tracking** | On | Enable or disable event capture. |
+| **Dry run** | Off | Saved for future reconciliation; this version never posts worklogs, regardless of the setting. |
+| **Session ticket** | Automatic | Override ticket detection for this session. Shown when a branch ticket or active override is available; use `/tempo ticket` to enter another key. |
 
-No custom setting (or submitting a blank input) means Pi's default storage.
-Cancel leaves the current selection unchanged. Absolute paths and `~/...` are
-accepted; relative paths are rejected to avoid session-dependent locations.
-The selection persists in `storage.json` under Pi's default tracking root and
-takes effect immediately, without a restart or environment variable.
-The directory holds `config.json`, `ledger/`, state and the `.disabled` marker:
-**both reads and writes** use only this directory.
-Changing the directory does not copy existing data or credentials; run
-`/tempo setup` for a new directory.
-Use a dedicated directory rather than another tracker's live storage to avoid
-sharing credentials, controls or incompatible reconciliation state.
+Escape cancels the storage and fallback dialogs without saving. Changes take
+effect immediately, and preferences can be configured before authentication.
+
+Files under `~/.pi/agent/tempo-tracking/` (honouring `PI_CODING_AGENT_DIR`):
+
+| File | Contents | Sync? |
+| --- | --- | --- |
+| `config.json` | Non-secret preferences, including the data directory and fallback issue | Yes |
+| `auth.json` | Tempo token and Jira account id; owner-only (`0600`) | No — keep local |
+| `.disabled` | Local capture-off marker | No |
+
+Only tracking data (`ledger/`, state and logs) uses the selected storage
+directory. Changing it does not move existing data or change credentials,
+preferences or tracking on/off. Stores are never merged automatically. Use a
+dedicated directory to avoid incompatible tracking data.
 
 ## Credentials
 
@@ -81,9 +88,8 @@ written; a token that could not be checked (offline, API error) is saved only
 after you confirm, so a working credential is not discarded over a network
 blip.
 
-The config is written owner-only (`0600`) to
-`config.json` in the selected tracking directory (by default
-`~/.pi/agent/tempo-tracking/config.json`).
+Credentials are written to `auth.json` in Pi's fixed configuration directory,
+not to the selected data directory. Sync only `config.json`, never `auth.json`.
 
 ## Previewing before it posts
 
@@ -107,23 +113,17 @@ It needs no credentials — only posting does — so it works before `/tempo set
 Ticket keys are not validated against Jira here, because that costs a network
 round trip per key. Jira validation is planned for reconciliation.
 
-## Dry run
-
-The **Dry run** setting in `/tempo` is saved for future reconciliation and
-defaults to off. This version does not post worklogs regardless of that setting.
-Use `/tempo preview` to inspect computed time without sending anything.
-
 ## Commands
 
-Run `/tempo` on its own to open the settings panel: storage directory,
-tracking on/off, dry run on/off, and the session's ticket. Dry run
-can only be changed there; tracking and the ticket also have direct commands.
-Outside an interactive terminal the panel falls back to a menu of the commands
-below.
+The settings panel is the main configuration interface. Direct commands are
+available below; dry run is changed through the panel only. When the panel is
+unavailable, interactive sessions offer a command menu; non-interactive sessions
+show status.
 
 ```text
 /tempo config            open the settings panel (same as bare /tempo)
 /tempo storage           choose a storage directory (blank restores Pi default)
+/tempo fallback          set a personal fallback issue (blank clears it)
 /tempo status            show today's tracked attention and config state
 /tempo preview           show what would be posted to Tempo today
 /tempo setup             configure the Tempo token (see Credentials)

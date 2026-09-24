@@ -13,9 +13,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import extension, { todaysEvents } from "../src/index.ts";
-import { readConfig, setDryRun } from "../src/config.ts";
+import { buildConfig, readConfig, readSettings, setDryRun, writeConfig } from "../src/config.ts";
 import { readLedger, type LedgerEvent } from "../src/ledger.ts";
-import { claudeTrackingRoot, configFile, disabledMarker, setStorageDirectory, ledgerFile, localDay, trackingRoot } from "../src/paths.ts";
+import { defaultTrackingRoot, settingsFile, claudeTrackingRoot, configFile, disabledMarker, setStorageDirectory, ledgerFile, localDay, trackingRoot } from "../src/paths.ts";
 
 type Handler = (event: any, ctx: any) => unknown;
 
@@ -92,7 +92,7 @@ function harness(options: HarnessOptions = {}): Harness {
       mkdirSync(join(claudeDir, "tempo-tracking"), { recursive: true });
       writeFileSync(join(claudeDir, "tempo-tracking", "config.json"), JSON.stringify(config));
     },
-    config: () => readConfig(configFile(trackingRoot())),
+    config: () => readConfig(settingsFile()),
     fire: async (name, event = {}, ctx = {}) => {
       const fn = handlers.get(name);
       assert.ok(fn, `no handler registered for ${name}`);
@@ -135,6 +135,34 @@ test("TEMPO_HEADLESS suppresses every attention path but preserves evidence", as
   }
 });
 
+test("fallback dialog saves, validates, cancels and clears in fixed configuration", async () => {
+  const h = harness({ inputs: [" nx-42 ", undefined, "nonsense", "ESD-123", "NX-15045", ""] });
+  const originalRoot = trackingRoot();
+  const custom = mkdtempSync(join(tmpdir(), "pi-tempo-fallback-"));
+  setStorageDirectory(custom);
+  const original = buildConfig({ token: "test-token", accountId: "test-account" })!;
+  writeConfig(settingsFile(), original);
+  await h.run("fallback");
+  assert.deepEqual(h.config(), { ...original, storage_directory: custom, fallback_ticket: "NX-42" });
+  for (let i = 0; i < 4; i++) {
+    await h.run("fallback");
+    assert.equal(h.config()?.fallback_ticket, "NX-42");
+  }
+  await h.run("fallback");
+  assert.deepEqual(h.config(), { ...original, storage_directory: custom });
+  assert.equal(existsSync(configFile(originalRoot)), true);
+  assert.equal(existsSync(configFile(custom)), false);
+});
+
+test("fallback settings work before authentication and require an interactive UI", async () => {
+  const h = harness({ inputs: ["NX-42", "NX-99"] });
+  await h.run("fallback");
+  assert.equal(readSettings(settingsFile()).fallback_ticket, "NX-42");
+  await h.run("fallback", { hasUI: false });
+  assert.equal(readSettings(settingsFile()).fallback_ticket, "NX-42");
+  assert.equal(h.config(), null);
+});
+
 test("daily storage uses Pi without automatic upstream fallback", () => {
   harness();
   const day = "2026-09-24";
@@ -160,7 +188,7 @@ test("daily storage uses Pi without automatic upstream fallback", () => {
   assert.deepEqual(todaysEvents("2026-09-23"), []);
 });
 
-test("custom storage redirects capture, reads and tracking controls", async () => {
+test("custom storage redirects data while tracking controls remain global", async () => {
   const h = harness();
   const defaultRoot = trackingRoot();
   const custom = mkdtempSync(join(tmpdir(), "pi-tempo-custom-"));
@@ -175,7 +203,8 @@ test("custom storage redirects capture, reads and tracking controls", async () =
     await h.run("ticket NX-42");
     assert.equal(todaysEvents(day).at(-1)?.ticket, "NX-42");
     await h.run("off");
-    assert.ok(existsSync(disabledMarker(custom)));
+    assert.ok(existsSync(disabledMarker(defaultTrackingRoot())));
+    assert.equal(existsSync(disabledMarker(custom)), false);
     await h.fire("user_bash", { command: "git status" });
     assert.equal(todaysEvents(day).length, 2);
   } finally {
@@ -378,6 +407,36 @@ async function withFetch<T>(status: number | Error, body: () => Promise<T>): Pro
     globalThis.fetch = original;
   }
 }
+
+test("setup and reauthentication preserve preferences independently of data storage", async () => {
+  const h = harness({ confirm: true, inputs: ["NX-42", "first-token", "first-account", "second-token", "second-account"] });
+  const custom = mkdtempSync(join(tmpdir(), "tempo-data-"));
+  setStorageDirectory(custom);
+  await h.run("fallback");
+  setDryRun(settingsFile(), true);
+  await withFetch(200, () => h.run("setup"));
+  await withFetch(200, () => h.run("setup"));
+  assert.equal(h.config()?.tempo_api_token, "second-token");
+  assert.equal(h.config()?.fallback_ticket, "NX-42");
+  assert.equal(h.config()?.dry_run, true);
+  assert.equal(h.config()?.storage_directory, custom);
+  assert.equal(existsSync(configFile(custom)), false);
+  assert.equal(existsSync(join(custom, "auth.json")), false);
+  setStorageDirectory("");
+  assert.equal(h.config()?.tempo_api_token, "second-token");
+  assert.equal(h.config()?.fallback_ticket, "NX-42");
+});
+
+test("preview uses synced preferences without local authentication", async () => {
+  const h = harness({ inputs: ["NX-42"] });
+  await h.run("fallback");
+  await h.fire("input", { source: "interactive" });
+  await h.fire("before_agent_start");
+  await h.run("preview");
+  assert.equal(h.config(), null);
+  assert.equal(readSettings(settingsFile()).fallback_ticket, "NX-42");
+  assert.match(h.notices.at(-1)!, /Not configured/);
+});
 
 test("/tempo setup seeds credentials from Claude Code", async () => {
   const h = harness({ confirm: true });

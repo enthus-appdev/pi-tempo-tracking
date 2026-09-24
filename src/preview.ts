@@ -12,7 +12,7 @@
  * turn out not to exist. Entries are therefore reported as unverified.
  */
 
-import { isPersonalFallback, type TempoConfig } from "./config.ts";
+import { isPersonalFallback, type TempoSettings } from "./config.ts";
 import type { EventSource, LedgerEvent } from "./ledger.ts";
 import { isNeverAutologTicket } from "./tickets.ts";
 import {
@@ -42,7 +42,7 @@ export interface ResolveDeps {
  */
 export function resolveTicket(
   evidence: Evidence | undefined,
-  config: Pick<TempoConfig, "fallback_ticket">,
+  config: Pick<TempoSettings, "fallback_ticket">,
   deps: ResolveDeps,
 ): string | null {
   const dir = evidence?.dir ?? null;
@@ -96,7 +96,7 @@ export interface BuildPreviewOptions {
  */
 export function buildPreview(
   events: LedgerEvent[],
-  config: TempoConfig,
+  config: TempoSettings,
   deps: ResolveDeps,
   options: BuildPreviewOptions,
 ): Preview {
@@ -175,7 +175,7 @@ export function buildPreview(
 }
 
 /** Human-readable preview of what would be posted. */
-export function renderPreview(preview: Preview, config: TempoConfig): string[] {
+export function renderPreview(preview: Preview, config: TempoSettings): string[] {
   const lines = [`Would post for ${preview.day}${preview.dayFinal ? "" : " (still open)"}:`];
 
   const postable = preview.entries.filter((e) => e.state === "postable");
