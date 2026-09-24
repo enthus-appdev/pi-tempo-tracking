@@ -1,11 +1,13 @@
 /**
  * Filesystem layout for pi-side Tempo tracking.
  *
- * Defaults to pi's config root. TEMPO_STORAGE_DIR can select a different
- * tracking root for config, ledgers, state and the disabled marker.
+ * Defaults to pi's config root. A persisted storage setting can select a
+ * different tracking root for config, ledgers, state and the disabled marker.
  */
 
 import { homedir } from "node:os";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { isAbsolute, join } from "node:path";
 
 type Env = Record<string, string | undefined>;
@@ -29,14 +31,50 @@ export function piConfigDir(env: Env = process.env, home: string = homedir()): s
   return override ? override : join(home, ".pi", "agent");
 }
 
-/** Tracking root; custom paths must not depend on the session's working directory. */
-export function trackingRoot(env: Env = process.env, home: string = homedir()): string {
-  const custom = env.TEMPO_STORAGE_DIR?.trim();
-  if (!custom) return join(piConfigDir(env, home), TRACKING_DIR_NAME);
+/** Stable home of the storage selector, independent of the selected directory. */
+export function defaultTrackingRoot(env: Env = process.env, home: string = homedir()): string {
+  return join(piConfigDir(env, home), TRACKING_DIR_NAME);
+}
+
+/** Resolve a directory without depending on the current session's cwd. */
+function storagePath(value: string, home: string): string {
+  const custom = value.trim();
   if (custom === "~") return home;
   if (custom.startsWith("~/")) return join(home, custom.slice(2));
-  if (!isAbsolute(custom)) throw new Error("TEMPO_STORAGE_DIR must be an absolute path or start with ~/");
+  if (!isAbsolute(custom)) throw new Error("Storage directory must be an absolute path or start with ~/");
   return custom;
+}
+
+/** Read the persistent selection; missing or blank means Pi's default. */
+export function trackingRoot(env: Env = process.env, home: string = homedir()): string {
+  const root = defaultTrackingRoot(env, home);
+  let text: string;
+  try {
+    text = readFileSync(join(root, "storage.json"), "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return root;
+    throw error;
+  }
+  const value = JSON.parse(text).storage_directory;
+  if (value == null || value === "") return root;
+  if (typeof value !== "string") throw new Error("Invalid storage directory setting");
+  return value.trim() ? storagePath(value, home) : root;
+}
+
+/** Persist the selection separately so it works before credentials are configured. */
+export function setStorageDirectory(value: string, env: Env = process.env, home: string = homedir()): string {
+  const root = defaultTrackingRoot(env, home);
+  const selected = value.trim() ? storagePath(value, home) : root;
+  mkdirSync(root, { recursive: true });
+  const file = join(root, "storage.json");
+  const temp = `${file}.${randomUUID()}.tmp`;
+  try {
+    writeFileSync(temp, `${JSON.stringify({ storage_directory: selected === root ? null : selected })}\n`, { mode: 0o600 });
+    renameSync(temp, file);
+  } finally {
+    rmSync(temp, { force: true });
+  }
+  return selected;
 }
 
 /**

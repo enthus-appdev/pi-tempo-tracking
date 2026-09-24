@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
 
 import {
   claudeTrackingRoot,
@@ -11,6 +13,7 @@ import {
   localDay,
   piConfigDir,
   stateDir,
+  setStorageDirectory,
   trackingRoot,
 } from "../src/paths.ts";
 
@@ -36,11 +39,17 @@ test("tracking paths hang off the resolved config root", () => {
   assert.equal(disabledMarker(root), join(root, ".disabled"));
 });
 
-test("custom storage overrides the Pi root and accepts home-relative paths", () => {
-  assert.equal(trackingRoot({ TEMPO_STORAGE_DIR: " /data/tempo ", PI_CODING_AGENT_DIR: "/ignored" }), "/data/tempo");
-  assert.equal(trackingRoot({ TEMPO_STORAGE_DIR: "~/tracking" }, "/home/dev"), "/home/dev/tracking");
-  assert.equal(trackingRoot({ TEMPO_STORAGE_DIR: " " }, "/home/dev"), "/home/dev/.pi/agent/tempo-tracking");
-  assert.throws(() => trackingRoot({ TEMPO_STORAGE_DIR: "relative/path" }), /absolute path/);
+test("storage selection persists independently of credentials and resets to Pi", () => {
+  const env = { PI_CODING_AGENT_DIR: mkdtempSync(join(tmpdir(), "pi-storage-")) };
+  const original = trackingRoot(env);
+  setStorageDirectory(" /data/tempo ", env);
+  assert.equal(trackingRoot(env), "/data/tempo");
+  setStorageDirectory("~/tracking", env, "/home/dev");
+  assert.equal(trackingRoot(env), "/home/dev/tracking");
+  assert.throws(() => setStorageDirectory("relative/path", env), /absolute path/);
+  assert.equal(trackingRoot(env), "/home/dev/tracking");
+  setStorageDirectory(" ", env);
+  assert.equal(trackingRoot(env), original);
 });
 
 test("tracking root stays separate from Claude Code's", () => {

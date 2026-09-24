@@ -27,13 +27,13 @@ test("the offered verbs are the ones the command implements", () => {
   // Guards against the list drifting from the handler's switch.
   assert.deepEqual(
     VERBS.map((v) => v.value).sort(),
-    ["clear", "config", "off", "on", "preview", "reconcile", "setup", "status", "ticket"],
+    ["clear", "config", "off", "on", "preview", "reconcile", "setup", "status", "storage", "ticket"],
   );
 });
 
 test("a prefix narrows the list", () => {
-  assert.deepEqual(values(completeArguments("s")).sort(), ["setup", "status"]);
-  assert.deepEqual(values(completeArguments("st")), ["status"]);
+  assert.deepEqual(values(completeArguments("s")).sort(), ["setup", "status", "storage"]);
+  assert.deepEqual(values(completeArguments("st")).sort(), ["status", "storage"]);
   assert.deepEqual(values(completeArguments("o")).sort(), ["off", "on"]);
 });
 

@@ -31,6 +31,13 @@ const state = (over: Partial<SettingsState> = {}): SettingsState => ({
 
 const row = (rows: ReturnType<typeof buildSettings>, id: string) => rows.find((r) => r.id === id);
 
+test("storage directory is visible and editable before credential setup", () => {
+  const storage = row(buildSettings(state({ config: null, storageDirectory: "/data/tempo" })), "storage");
+  assert.equal(storage?.label, "Storage directory");
+  assert.equal(storage?.currentValue, "/data/tempo");
+  assert.ok(storage?.values.includes("Change…"));
+});
+
 test("tracking and posting are always shown", () => {
   const rows = buildSettings(state());
   assert.equal(row(rows, "tracking")?.currentValue, "on");

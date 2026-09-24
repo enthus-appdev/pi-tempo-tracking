@@ -42,18 +42,19 @@ Tracking data defaults to `~/.pi/agent/tempo-tracking/` (honouring
 
 ### Storage directory
 
-Set `TEMPO_STORAGE_DIR` before launching Pi to select a custom tracking root:
+Open `/tempo` and select **Storage directory** to change it, or run
+`/tempo storage` to open the same input dialog directly. The settings panel
+shows the current directory, even before credentials are configured.
 
-```bash
-TEMPO_STORAGE_DIR=/absolute/path/to/tempo-tracking pi
-```
-
-Unset or blank means Pi's default storage. Absolute paths and `~/...` are
+No custom setting (or submitting a blank input) means Pi's default storage.
+Cancel leaves the current selection unchanged. Absolute paths and `~/...` are
 accepted; relative paths are rejected to avoid session-dependent locations.
+The selection persists in `storage.json` under Pi's default tracking root and
+takes effect immediately, without a restart or environment variable.
 The directory holds `config.json`, `ledger/`, state and the `.disabled` marker:
 **both reads and writes** use it. There is no automatic upstream fallback.
 Changing the directory does not copy existing data or credentials; run
-`/tempo setup` for a new directory. Restart Pi after changing the environment.
+`/tempo setup` for a new directory.
 Use a dedicated directory rather than another tracker's live storage to avoid
 sharing credentials, controls or incompatible reconciliation state.
 
@@ -116,14 +117,15 @@ The reconciler then still works out what it would book and records it in
 
 ## Commands
 
-Run `/tempo` on its own to open the settings panel: tracking on/off, dry run
-on/off, and the session's ticket, each switchable in place. Dry run
+Run `/tempo` on its own to open the settings panel: storage directory,
+tracking on/off, dry run on/off, and the session's ticket. Dry run
 can only be changed there; tracking and the ticket also have direct commands.
 Outside an interactive terminal the panel falls back to a menu of the commands
 below.
 
 ```text
 /tempo config            open the settings panel (same as bare /tempo)
+/tempo storage           choose a storage directory (blank restores Pi default)
 /tempo status            show today's tracked attention and config state
 /tempo preview           show what would be posted to Tempo today
 /tempo setup             configure the Tempo token (see Credentials)

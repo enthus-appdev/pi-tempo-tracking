@@ -39,6 +39,8 @@ import {
   claudeTrackingRoot,
   configFile,
   disabledMarker,
+  defaultTrackingRoot,
+  setStorageDirectory,
   ledgerFile,
   localDay,
   trackingRoot,
@@ -280,7 +282,24 @@ export default function (pi: ExtensionAPI) {
         let [verb] = parts;
         const rest = parts.slice(1);
 
-        const root = trackingRoot();
+        let root = trackingRoot();
+        const changeStorage = async () => {
+          if (!ctx.hasUI) {
+            notify("Changing storage needs an interactive dialog.", "error");
+            return;
+          }
+          const value = await ctx.ui.input(
+            "Storage directory — leave blank for Pi default",
+            `Current: ${trackingRoot()} | Default: ${defaultTrackingRoot()}`,
+          );
+          if (value === undefined) return;
+          try {
+            root = setStorageDirectory(value);
+            notify(`Storage directory: ${root}. Reads and writes now use this directory; existing data was not moved.`);
+          } catch (error) {
+            notify(error instanceof Error ? error.message : "Could not save storage directory.", "error");
+          }
+        };
         const day = localDay(new Date());
         const sid = sessionIdOf(ctx);
 
@@ -314,6 +333,7 @@ export default function (pi: ExtensionAPI) {
             config: readConfig(configFile(root)),
             branchTicket: cachedBranchTicket(ctx.cwd || currentCwd),
             override: currentOverride(sid, day),
+            storageDirectory: trackingRoot(),
           });
 
           const apply = (id: string, value: string) => {
@@ -350,7 +370,7 @@ export default function (pi: ExtensionAPI) {
           const state = readState();
           const rows = buildSettings(state);
 
-          await ctx.ui.custom((_tui: any, theme: any, _kb: any, done: (v?: unknown) => void) => {
+          const action = await ctx.ui.custom((_tui: any, theme: any, _kb: any, done: (v?: unknown) => void) => {
             const container = new Container();
             container.addChild(new Text(theme.fg("accent", theme.bold("Tempo time tracking")), 1, 1));
             for (const line of describeSettings(state, trackedToday(day))) {
@@ -361,7 +381,10 @@ export default function (pi: ExtensionAPI) {
               rows,
               Math.min(rows.length + 2, 15),
               getSettingsListTheme(),
-              (id: string, value: string) => apply(id, value),
+              (id: string, value: string) => {
+                if (id === "storage") done("storage");
+                else apply(id, value);
+              },
               () => done(undefined),
             );
             container.addChild(list);
@@ -375,6 +398,10 @@ export default function (pi: ExtensionAPI) {
               handleInput: (data: string) => list.handleInput?.(data),
             };
           });
+          if (action === "storage") {
+            await changeStorage();
+            return openConfigWindow();
+          }
           return true;
         };
 
@@ -392,6 +419,10 @@ export default function (pi: ExtensionAPI) {
         }
 
         switch (verb) {
+          case "storage": {
+            await changeStorage();
+            return;
+          }
           case "config": {
             if (await openConfigWindow()) return;
             notify("The settings panel needs an interactive terminal.", "error");

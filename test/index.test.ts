@@ -15,7 +15,7 @@ import { join } from "node:path";
 import extension, { todaysEvents } from "../src/index.ts";
 import { readConfig, setDryRun } from "../src/config.ts";
 import { readLedger, type LedgerEvent } from "../src/ledger.ts";
-import { claudeTrackingRoot, configFile, disabledMarker, ledgerFile, localDay, trackingRoot } from "../src/paths.ts";
+import { claudeTrackingRoot, configFile, disabledMarker, setStorageDirectory, ledgerFile, localDay, trackingRoot } from "../src/paths.ts";
 
 type Handler = (event: any, ctx: any) => unknown;
 
@@ -54,7 +54,6 @@ function harness(options: HarnessOptions = {}): Harness {
 
   const root = mkdtempSync(join(tmpdir(), "pi-tempo-ext-"));
   process.env.PI_CODING_AGENT_DIR = root;
-  delete process.env.TEMPO_STORAGE_DIR;
   // Isolate Claude's tree: without this, setup would read the developer's real
   // ~/.claude config and its live Tempo token.
   const claudeDir = mkdtempSync(join(tmpdir(), "pi-tempo-claude-"));
@@ -165,7 +164,7 @@ test("custom storage redirects capture, reads and tracking controls", async () =
   const h = harness();
   const defaultRoot = trackingRoot();
   const custom = mkdtempSync(join(tmpdir(), "pi-tempo-custom-"));
-  process.env.TEMPO_STORAGE_DIR = custom;
+  setStorageDirectory(custom);
   try {
     await h.fire("input", { source: "interactive" });
     await h.fire("before_agent_start");
@@ -180,8 +179,23 @@ test("custom storage redirects capture, reads and tracking controls", async () =
     await h.fire("user_bash", { command: "git status" });
     assert.equal(todaysEvents(day).length, 2);
   } finally {
-    delete process.env.TEMPO_STORAGE_DIR;
+    setStorageDirectory("");
   }
+});
+
+test("storage dialog persists, resets, rejects relative paths and preserves cancellation", async () => {
+  const custom = mkdtempSync(join(tmpdir(), "pi-tempo-dialog-"));
+  const h = harness({ inputs: [custom, undefined, "relative/path", ""] });
+  const original = trackingRoot();
+  await h.run("storage");
+  assert.equal(trackingRoot(), custom);
+  await h.run("storage");
+  assert.equal(trackingRoot(), custom);
+  await h.run("storage");
+  assert.equal(trackingRoot(), custom);
+  assert.ok(h.notices.some((n) => n.includes("absolute path")));
+  await h.run("storage");
+  assert.equal(trackingRoot(), original);
 });
 
 test("session start is recorded as evidence", async () => {
@@ -509,7 +523,7 @@ test("every offered subcommand explains itself", async () => {
 
 test("completions narrow as you type", async () => {
   const h = harness();
-  assert.deepEqual((await h.complete("st"))?.map((i) => i.value), ["status"]);
+  assert.deepEqual((await h.complete("st"))?.map((i) => i.value).sort(), ["status", "storage"]);
   assert.equal(await h.complete("nonsense"), null);
 });
 
