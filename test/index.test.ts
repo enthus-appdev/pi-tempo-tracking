@@ -123,13 +123,13 @@ function harness(options: HarnessOptions = {}): Harness {
 test("footer follows overrides and clears immediately when disabled or shut down", async () => {
   const h = harness();
   await h.fire("session_start");
-  assert.equal(h.statuses.at(-1), "◷ Unassigned 0m");
+  assert.equal(h.statuses.at(-1), "⏱️ Unassigned 0m");
   await h.run("ticket NX-42");
-  assert.equal(h.statuses.at(-1), "◷ NX-42 0m");
+  assert.equal(h.statuses.at(-1), "⏱️ NX-42 0m");
   await h.run("off");
   assert.equal(h.statuses.at(-1), undefined);
   await h.run("on");
-  assert.equal(h.statuses.at(-1), "◷ NX-42 0m");
+  assert.equal(h.statuses.at(-1), "⏱️ NX-42 0m");
   await h.fire("session_shutdown");
   assert.equal(h.statuses.at(-1), undefined);
 });

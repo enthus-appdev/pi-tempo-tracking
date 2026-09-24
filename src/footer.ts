@@ -12,5 +12,5 @@ export function tempoFooter(events: LedgerEvent[], config: TempoSettings, deps: 
   const seconds = ticket
     ? preview.entries.find((entry) => entry.ticket === ticket)?.rawSeconds ?? 0
     : preview.unresolvedSeconds;
-  return `◷ ${ticket ?? "Unassigned"} ${formatDuration(seconds)}`;
+  return `⏱️ ${ticket ?? "Unassigned"} ${formatDuration(seconds)}`;
 }

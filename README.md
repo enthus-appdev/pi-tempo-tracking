@@ -39,9 +39,9 @@ Then reload pi (`/reload`) and run:
 
 ## Status bar
 
-While tracking is enabled, the status bar shows `◷ NX-1234 24m`: the current
+While tracking is enabled, the status bar shows `⏱️ NX-1234 24m`: the current
 ticket and its measured Pi time today, using the same accounting as preview
-before posting rounding. Unresolved time appears as `◷ Unassigned 8m`.
+before posting rounding. Unresolved time appears as `⏱️ Unassigned 8m`.
 It updates with activity and periodically while idle; disabling tracking hides it.
 
 ## Configuration
