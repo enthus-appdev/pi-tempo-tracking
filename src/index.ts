@@ -24,13 +24,13 @@ import { completeArguments, VERBS } from "./completions.ts";
 import {
   buildConfig,
   isPersonalFallback,
-  PI_DEFAULTS,
   readConfig,
+  readSettings,
+  writeSettings,
   seedFromConfig,
   setDryRun,
   verifyTempoToken,
   writeConfig,
-  type TempoConfig,
 } from "./config.ts";
 import { branchTicket } from "./git.ts";
 import { buildPreview, renderPreview } from "./preview.ts";
@@ -39,6 +39,7 @@ import { appendEvent, piSessionId, readLedger, type LedgerEvent } from "./ledger
 import {
   claudeTrackingRoot,
   configFile,
+  settingsFile,
   disabledMarker,
   defaultTrackingRoot,
   setStorageDirectory,
@@ -67,7 +68,8 @@ const nowSeconds = () => Math.floor(Date.now() / 1000);
 
 function isDisabled(): boolean {
   try {
-    return existsSync(disabledMarker(trackingRoot()));
+    settingsFile();
+    return existsSync(disabledMarker(defaultTrackingRoot()));
   } catch {
     return false;
   }
@@ -296,7 +298,7 @@ export default function (pi: ExtensionAPI) {
           if (value === undefined) return;
           try {
             root = setStorageDirectory(value);
-            notify(`Storage directory: ${root}. Reads and writes now use this directory; existing data was not moved.`);
+            notify(`Storage directory: ${root}. Tracking data now uses this directory; configuration and credentials stay in Pi's default directory. Existing data was not moved.`);
           } catch (error) {
             notify(error instanceof Error ? error.message : "Could not save storage directory.", "error");
           }
@@ -306,12 +308,8 @@ export default function (pi: ExtensionAPI) {
             notify("Changing the fallback issue needs an interactive dialog.", "error");
             return;
           }
-          const file = configFile(root);
-          const config = readConfig(file);
-          if (!config) {
-            notify("Not configured — run /tempo setup first.", "error");
-            return;
-          }
+          const file = settingsFile();
+          const config = readSettings(file);
           const value = await ctx.ui.input(
             "Fallback issue — leave blank to clear",
             `Current: ${config.fallback_ticket ?? "none"} | Personal Jira key, e.g. NX-1234`,
@@ -324,7 +322,7 @@ export default function (pi: ExtensionAPI) {
           }
           if (ticket) config.fallback_ticket = ticket;
           else delete config.fallback_ticket;
-          writeConfig(file, config);
+          writeSettings(file, config);
           notify(ticket ? `Fallback issue: ${ticket}.` : "Fallback issue cleared — unresolved time is dropped.");
         };
         const day = localDay(new Date());
@@ -357,7 +355,8 @@ export default function (pi: ExtensionAPI) {
 
           const readState = (): SettingsState => ({
             disabled: isDisabled(),
-            config: readConfig(configFile(root)),
+            config: readSettings(settingsFile()),
+            authenticated: readConfig(settingsFile()) !== null,
             branchTicket: cachedBranchTicket(ctx.cwd || currentCwd),
             override: currentOverride(sid, day),
             storageDirectory: trackingRoot(),
@@ -368,14 +367,14 @@ export default function (pi: ExtensionAPI) {
             try {
               switch (effect.kind) {
                 case "enable-tracking":
-                  rmSync(disabledMarker(root), { force: true });
+                  rmSync(disabledMarker(defaultTrackingRoot()), { force: true });
                   break;
                 case "disable-tracking":
-                  mkdirSync(root, { recursive: true });
-                  writeFileSync(disabledMarker(root), "");
+                  mkdirSync(defaultTrackingRoot(), { recursive: true });
+                  writeFileSync(disabledMarker(defaultTrackingRoot()), "");
                   break;
                 case "set-dry-run":
-                  setDryRun(configFile(root), effect.dryRun);
+                  setDryRun(settingsFile(), effect.dryRun);
                   break;
                 case "set-override":
                   if (!sid) {
@@ -467,7 +466,7 @@ export default function (pi: ExtensionAPI) {
               disabled: isDisabled(),
               source: "pi",
             });
-            const config = readConfig(configFile(root));
+            const config = readConfig(settingsFile());
             if (!config) {
               lines.push("", "Not configured — run /tempo setup to add a Tempo token.");
             } else if (config.dry_run) {
@@ -483,7 +482,7 @@ export default function (pi: ExtensionAPI) {
               return;
             }
 
-            const target = configFile(root);
+            const target = settingsFile();
             if (readConfig(target)) {
               const again = await ctx.ui.confirm("Tempo already configured", `Reconfigure ${target}?`);
               if (!again) {
@@ -502,7 +501,7 @@ export default function (pi: ExtensionAPI) {
             if (seed) {
               const reuse = await ctx.ui.confirm(
                 "Reuse Claude Code credentials?",
-                "Copy the existing Tempo token and Jira account id into pi's own config. pi keeps a separate file, so it can be rotated or disabled independently.",
+                "Copy the existing Tempo token and Jira account id into Pi's auth.json. Pi keeps separate credentials that can be rotated independently.",
               );
               if (reuse) {
                 token = seed.token;
@@ -552,11 +551,12 @@ export default function (pi: ExtensionAPI) {
               notify("Setup failed — credentials were empty.", "error");
               return;
             }
-            writeConfig(target, config);
+            const settings = existsSync(target) ? readSettings(target) : config;
+            writeConfig(target, { ...settings, tempo_api_token: token, jira_account_id: accountId });
 
             notify(
               [
-                `Saved ${target} (owner-only).`,
+                `Saved settings to ${target}; credentials to auth.json in the same directory (owner-only).`,
                 verdict === "valid" ? "Token verified against Tempo." : "Token saved unverified.",
                 "Run /tempo preview to see what a day would book before it is posted.",
               ].join("\n"),
@@ -592,14 +592,8 @@ export default function (pi: ExtensionAPI) {
           }
 
           case "preview": {
-            const saved = readConfig(configFile(root));
-            // Previewing before setup is useful, so fall back to the defaults
-            // rather than refusing: only posting needs credentials.
-            const config: TempoConfig = saved ?? {
-              ...PI_DEFAULTS,
-              tempo_api_token: "",
-              jira_account_id: "",
-            };
+            const saved = readConfig(settingsFile());
+            const config = readSettings(settingsFile());
             const result = buildPreview(
               todaysEvents(day),
               config,
@@ -624,7 +618,7 @@ export default function (pi: ExtensionAPI) {
           }
 
           case "on": {
-            rmSync(disabledMarker(root), { force: true });
+            rmSync(disabledMarker(defaultTrackingRoot()), { force: true });
             notify("Tempo tracking enabled.");
             return;
           }
@@ -632,8 +626,8 @@ export default function (pi: ExtensionAPI) {
           case "off": {
             // The tracking directory may not exist yet: a developer can turn
             // tracking off before anything has ever been captured.
-            mkdirSync(root, { recursive: true });
-            writeFileSync(disabledMarker(root), "");
+            mkdirSync(defaultTrackingRoot(), { recursive: true });
+            writeFileSync(disabledMarker(defaultTrackingRoot()), "");
             notify("Tempo tracking disabled.");
             return;
           }

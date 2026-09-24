@@ -92,16 +92,15 @@ test("an override matching the branch is not duplicated", () => {
   assert.deepEqual(row(rows, "ticket")?.values, [AUTOMATIC, "NX-1234"]);
 });
 
-test("the fallback and branch are surfaced as context", () => {
+test("context shows tracked time and branch without duplicating fallback", () => {
   const out = describeSettings(state({ config: { ...CONFIG, fallback_ticket: "NX-42" } }), "1h 5m").join("\n");
   assert.match(out, /Tracked today: 1h 5m/);
-  assert.match(out, /Fallback ticket: NX-42/);
+  assert.doesNotMatch(out, /Fallback|NX-42/);
   assert.match(out, /Branch ticket: none/);
 });
 
-test("no fallback is stated as dropping the time, not left blank", () => {
-  const out = describeSettings(state(), "0m").join("\n");
-  assert.match(out, /none \(untracked time is dropped\)/);
+test("the fallback row shows none when unset", () => {
+  assert.equal(row(buildSettings(state()), "fallback")?.currentValue, "none");
 });
 
 test("an unconfigured install says so", () => {

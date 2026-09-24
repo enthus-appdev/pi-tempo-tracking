@@ -11,14 +11,15 @@
  * terminal; `src/index.ts` renders them with pi's SettingsList.
  */
 
-import type { TempoConfig } from "./config.ts";
+import type { TempoSettings } from "./config.ts";
 
 export const AUTOMATIC = "automatic";
 
 export interface SettingsState {
   /** Capture disabled via the .disabled marker. */
   disabled: boolean;
-  config: TempoConfig | null;
+  config: TempoSettings | null;
+  authenticated?: boolean;
   /** Jira key in the current branch, if any. */
   branchTicket: string | null;
   /** Active per-session override, if any. */
@@ -95,10 +96,8 @@ export function describeSettings(state: SettingsState, trackedToday: string): st
     "Dry run on = worklogs are computed but never sent to Tempo.",
   ];
 
-  if (!state.config) {
+  if (!state.config || state.authenticated === false) {
     lines.push("Not configured — run /tempo setup to add a Tempo token.");
-  } else {
-    lines.push(`Fallback ticket: ${state.config.fallback_ticket ?? "none (untracked time is dropped)"}`);
   }
   lines.push(`Branch ticket: ${state.branchTicket ?? "none — this branch has no Jira key"}`);
   return lines;

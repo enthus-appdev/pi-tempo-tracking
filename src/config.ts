@@ -1,22 +1,21 @@
 /**
- * Tracking configuration and credentials.
- *
- * pi keeps its own config file rather than reading Claude Code's, so the two
- * integrations can be rotated, dry-run or disabled independently. The token
- * may be *seeded* from Claude's config as a convenience, but from then on the
- * two files are unrelated.
- *
- * The file holds a bearer token, so it is written atomically with mode 0600
- * and never rendered without redaction.
+ * Syncable settings live in config.json; local credentials live in auth.json.
+ * The combined runtime view is never persisted to the settings file.
  */
 
-import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
+import { readObject, splitConfig, withoutCredentials, writeObject } from "./store.ts";
 import { isNeverAutologTicket } from "./tickets.ts";
 
-export interface TempoConfig {
+export interface TempoAuth {
   tempo_api_token: string;
   jira_account_id: string;
+}
+
+export interface TempoConfig extends TempoSettings, TempoAuth {}
+
+export interface TempoSettings {
+  storage_directory?: string | null;
   min_duration_seconds: number;
   round_to_minutes: number;
   bridge_minutes: number;
@@ -95,7 +94,7 @@ export function buildConfig(input: BuildConfigInput): TempoConfig | null {
 }
 
 /** Parse and validate a config file's contents. */
-export function parseConfig(text: string): TempoConfig | null {
+export function parseConfig(text: string, requireCredentials = true): TempoConfig | null {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -104,15 +103,15 @@ export function parseConfig(text: string): TempoConfig | null {
   }
   if (!raw || typeof raw !== "object") return null;
   const c = raw as Record<string, unknown>;
-  if (typeof c.tempo_api_token !== "string" || !c.tempo_api_token) return null;
-  if (typeof c.jira_account_id !== "string" || !c.jira_account_id) return null;
+  if (requireCredentials && (typeof c.tempo_api_token !== "string" || !c.tempo_api_token)) return null;
+  if (requireCredentials && (typeof c.jira_account_id !== "string" || !c.jira_account_id)) return null;
 
   const num = (value: unknown, fallback: number) =>
     typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : fallback;
 
   const config: TempoConfig = {
-    tempo_api_token: c.tempo_api_token,
-    jira_account_id: c.jira_account_id,
+    tempo_api_token: typeof c.tempo_api_token === "string" ? c.tempo_api_token : "",
+    jira_account_id: typeof c.jira_account_id === "string" ? c.jira_account_id : "",
     min_duration_seconds: num(c.min_duration_seconds, PI_DEFAULTS.min_duration_seconds),
     round_to_minutes: num(c.round_to_minutes, PI_DEFAULTS.round_to_minutes) || PI_DEFAULTS.round_to_minutes,
     bridge_minutes: num(c.bridge_minutes, PI_DEFAULTS.bridge_minutes),
@@ -123,6 +122,7 @@ export function parseConfig(text: string): TempoConfig | null {
         : PI_DEFAULTS.description_prefix,
     dry_run: c.dry_run === true,
   };
+  if (typeof c.storage_directory === "string" || c.storage_directory === null) config.storage_directory = c.storage_directory;
   // A config carrying the retired shared default is treated as having no
   // fallback at all, which is also what the Claude-side migration does.
   if (isPersonalFallback(c.fallback_ticket)) config.fallback_ticket = c.fallback_ticket;
@@ -132,41 +132,37 @@ export function parseConfig(text: string): TempoConfig | null {
   return config;
 }
 
+export function readSettings(file: string): TempoSettings {
+  const parsed = parseConfig(JSON.stringify(withoutCredentials(readObject(file) ?? {})), false)!;
+  const { tempo_api_token, jira_account_id, ...settings } = parsed;
+  return settings;
+}
+
+export function writeSettings(file: string, config: TempoSettings): void {
+  const { fallback_ticket, ...existing } = withoutCredentials(readObject(file) ?? {});
+  writeObject(file, { ...existing, ...withoutCredentials({ ...config }) });
+}
+
 export function readConfig(file: string): TempoConfig | null {
   try {
-    return parseConfig(readFileSync(file, "utf8"));
+    const settings = readObject(file);
+    const auth = readObject(join(dirname(file), "auth.json"));
+    return parseConfig(JSON.stringify({ ...settings, ...auth }));
   } catch {
     return null;
   }
 }
 
-/**
- * Write atomically at 0600.
- *
- * tmp-write-then-rename keeps the file all-or-nothing: a crash mid-write would
- * otherwise leave a truncated config that parses as "not set up" and silently
- * stops tracking. The mode is set on the temp file *and* re-applied after the
- * rename so the token is never briefly world-readable.
- */
+/** Persist settings and credentials separately, using atomic owner-only writes. */
 export function writeConfig(file: string, config: TempoConfig): void {
-  mkdirSync(dirname(file), { recursive: true });
-  const tmp = `${file}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
-  renameSync(tmp, file);
-  chmodSync(file, 0o600);
+  splitConfig(file, { ...withoutCredentials(readObject(file) ?? {}), ...config });
 }
 
-/**
- * Flip the dry-run gate on an existing config.
- *
- * Returns the updated config, or null when there is nothing configured yet —
- * there is no sensible way to "go live" without credentials.
- */
-export function setDryRun(file: string, dryRun: boolean): TempoConfig | null {
-  const config = readConfig(file);
-  if (!config) return null;
-  const updated: TempoConfig = { ...config, dry_run: dryRun };
-  writeConfig(file, updated);
+/** Dry-run is a preference, independent of authentication. */
+export function setDryRun(file: string, dryRun: boolean): TempoSettings {
+  const config = readSettings(file);
+  const updated: TempoSettings = { ...config, dry_run: dryRun };
+  writeSettings(file, updated);
   return updated;
 }
 

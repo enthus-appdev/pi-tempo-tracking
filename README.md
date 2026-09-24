@@ -43,21 +43,27 @@ Open `/tempo` (or `/tempo config`) to view and change settings:
 
 | Option | Default | Behavior |
 | --- | --- | --- |
-| **Storage directory** | `~/.pi/agent/tempo-tracking/`, honouring `PI_CODING_AGENT_DIR` | Choose an absolute or `~/...` path for all reads and writes. Blank restores the default; relative paths are rejected. |
-| **Fallback issue** | None | Assign unresolved time to a personal Jira key. Blank clears it, so unresolved time is dropped. ESD issues and the retired shared fallback are rejected. Requires `/tempo setup`. |
+| **Storage directory** | `~/.pi/agent/tempo-tracking/`, honouring `PI_CODING_AGENT_DIR` | Choose an absolute or `~/...` path for tracking data. Blank restores the default; relative paths are rejected. |
+| **Fallback issue** | None | Assign unresolved time to a personal Jira key. Blank clears it, so unresolved time is dropped. ESD issues and the retired shared fallback are rejected. |
 | **Tracking** | On | Enable or disable event capture. |
-| **Dry run** | Off | Saved for future reconciliation; this version never posts worklogs, regardless of the setting. Requires `/tempo setup`. |
+| **Dry run** | Off | Saved for future reconciliation; this version never posts worklogs, regardless of the setting. |
 | **Session ticket** | Automatic | Override ticket detection for this session. Shown when a branch ticket or active override is available; use `/tempo ticket` to enter another key. |
 
 Escape cancels the storage and fallback dialogs without saving. Changes take
-effect immediately. The storage selection persists in `storage.json` under
-Pi's default tracking root; credentials and fallback are saved in `config.json`
-inside the selected directory, alongside `ledger/`, state and `.disabled`.
+effect immediately, and preferences can be configured before authentication.
 
-Changing storage does not copy existing data or credentials, and there is no
-cross-directory fallback. Run `/tempo setup` for a new directory. Use a dedicated
-directory rather than another tracker's live storage to avoid sharing
-credentials, controls or incompatible reconciliation state.
+Files under `~/.pi/agent/tempo-tracking/` (honouring `PI_CODING_AGENT_DIR`):
+
+| File | Contents | Sync? |
+| --- | --- | --- |
+| `config.json` | Non-secret preferences, including the data directory and fallback issue | Yes |
+| `auth.json` | Tempo token and Jira account id; owner-only (`0600`) | No — keep local |
+| `.disabled` | Local capture-off marker | No |
+
+Only tracking data (`ledger/`, state and logs) uses the selected storage
+directory. Changing it does not move existing data or change credentials,
+preferences or tracking on/off. Stores are never merged automatically. Use a
+dedicated directory to avoid incompatible tracking data.
 
 ## Credentials
 
@@ -82,9 +88,8 @@ written; a token that could not be checked (offline, API error) is saved only
 after you confirm, so a working credential is not discarded over a network
 blip.
 
-The config is written owner-only (`0600`) to
-`config.json` in the selected tracking directory (by default
-`~/.pi/agent/tempo-tracking/config.json`).
+Credentials are written to `auth.json` in Pi's fixed configuration directory,
+not to the selected data directory. Sync only `config.json`, never `auth.json`.
 
 ## Previewing before it posts
 
