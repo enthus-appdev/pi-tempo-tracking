@@ -10,7 +10,7 @@
  * call. Losing a ledger line is always preferable.
  */
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 
 import {
@@ -33,6 +33,7 @@ import {
   writeConfig,
 } from "./config.ts";
 import { branchTicket } from "./git.ts";
+import { tempoFooter } from "./footer.ts";
 import { buildPreview, renderPreview } from "./preview.ts";
 import { tempoTicketFile } from "./ticketfile.ts";
 import { appendEvent, piSessionId, readLedger, type LedgerEvent } from "./ledger.ts";
@@ -76,7 +77,7 @@ function isDisabled(): boolean {
 }
 
 /** Append one classified event, unless tracking is switched off. */
-function record(event: LedgerEvent | null): void {
+function persistRecord(event: LedgerEvent | null): void {
   if (!event) return;
   try {
     if (isDisabled()) return;
@@ -199,6 +200,34 @@ function trackedToday(day: string): string {
 }
 
 export default function (pi: ExtensionAPI) {
+  let statusContext: ExtensionContext | undefined;
+  let statusTimer: ReturnType<typeof setInterval> | undefined;
+  const refreshStatus = () => {
+    const ctx = statusContext;
+    if (!ctx || ctx.mode !== "tui" || !ctx.hasUI) return;
+    let text: string | undefined;
+    try {
+      const sid = sessionIdOf(ctx);
+      if (sid && !isDisabled() && process.env.TEMPO_HEADLESS !== "1") {
+        const day = localDay(new Date());
+        text = tempoFooter(todaysEvents(day), readSettings(settingsFile()),
+          { branchTicket: cachedBranchTicket, ticketFile: tempoTicketFile }, sid, ctx.cwd, day);
+      }
+    } catch {
+      // Clear stale status when the selected store cannot be read.
+    }
+    safely(() => ctx.ui.setStatus("tempo", text));
+  };
+  const record = (event: LedgerEvent | null) => {
+    persistRecord(event);
+    refreshStatus();
+  };
+  pi.on("session_shutdown", () => {
+    if (statusTimer) clearInterval(statusTimer);
+    statusTimer = undefined;
+    if (statusContext?.mode === "tui") safely(() => statusContext?.ui.setStatus("tempo", undefined));
+    statusContext = undefined;
+  });
   // Whether the turn about to start came from a human typing in the TUI.
   // `input` knows the origin; `before_agent_start` is where a prompt is
   // recorded. Headless runs (-p, JSON, RPC, extension-injected messages) fire
@@ -207,6 +236,14 @@ export default function (pi: ExtensionAPI) {
   let promptWasInteractive = false;
 
   pi.on("session_start", (_event, ctx) => {
+    statusContext = ctx;
+    if (statusTimer) clearInterval(statusTimer);
+    statusTimer = undefined;
+    if (ctx.mode === "tui" && ctx.hasUI) {
+      statusTimer = setInterval(refreshStatus, 30_000);
+      statusTimer.unref();
+    }
+    refreshStatus();
     safely(() => {
       if (ctx.cwd) currentCwd = ctx.cwd;
       const sid = sessionIdOf(ctx);
@@ -276,6 +313,7 @@ export default function (pi: ExtensionAPI) {
     // accepts.
     getArgumentCompletions: (prefix: string) => completeArguments(prefix, ticketSuggestions(currentCwd)),
     handler: async (args: string, ctx) => {
+      statusContext = ctx;
       const notify = (message: string, level: "info" | "error" = "info") => {
         if (ctx.hasUI) ctx.ui.notify(message, level);
       };
@@ -298,6 +336,7 @@ export default function (pi: ExtensionAPI) {
           if (value === undefined) return;
           try {
             root = setStorageDirectory(value);
+            refreshStatus();
             notify(`Storage directory: ${root}. Tracking data now uses this directory; configuration and credentials stay in Pi's default directory. Existing data was not moved.`);
           } catch (error) {
             notify(error instanceof Error ? error.message : "Could not save storage directory.", "error");
@@ -323,6 +362,7 @@ export default function (pi: ExtensionAPI) {
           if (ticket) config.fallback_ticket = ticket;
           else delete config.fallback_ticket;
           writeSettings(file, config);
+          refreshStatus();
           notify(ticket ? `Fallback issue: ${ticket}.` : "Fallback issue cleared — unresolved time is dropped.");
         };
         const day = localDay(new Date());
@@ -390,6 +430,8 @@ export default function (pi: ExtensionAPI) {
               notify(describeEffect(effect));
             } catch {
               notify("Could not apply that change.", "error");
+            } finally {
+              refreshStatus();
             }
           };
 
@@ -651,6 +693,8 @@ export default function (pi: ExtensionAPI) {
         }
       } catch {
         notify("Tempo command failed.", "error");
+      } finally {
+        refreshStatus();
       }
     },
   });
