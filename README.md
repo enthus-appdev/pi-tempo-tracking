@@ -14,9 +14,9 @@ Capture and accounting are implemented and tested. **Reconciliation — Jira
 resolution, posting to Tempo, and scheduling — is not wired up yet**, so nothing
 is sent to Tempo by this version.
 
-See [`docs/DESIGN.md`](docs/DESIGN.md) for the full design, including how pi and
-Claude Code are arbitrated on one timeline so they cannot double-book the same
-interval.
+See [`docs/DESIGN.md`](docs/DESIGN.md) for the original design proposal.
+Preview and status use Pi's daily ledger, falling back to upstream storage only
+when that file is missing; they do not currently arbitrate across both stores.
 
 ## Install
 
@@ -128,9 +128,12 @@ candidate; blocked keys never appear as planned worklogs.
 
 ## Upstream compatibility
 
-Claude Code and Codex share the upstream `~/.claude/tempo-tracking/ledger/`.
-Preview and status read both, recognizing Codex's `client` field, and arbitrate
-them with Pi on one non-overlapping timeline.
+Pi's own `tempo-tracking/ledger/` is the primary storage for preview and status.
+Only when the requested day's Pi ledger file is missing do they fall back to
+the shared Claude Code/Codex ledger at `~/.claude/tempo-tracking/ledger/`
+(honouring `CLAUDE_CONFIG_DIR`). An existing empty or malformed Pi ledger does
+not trigger fallback. The stores are not merged, so overlapping attention
+across them is not deduplicated. Codex's upstream `client` field is recognized.
 
 Launch unattended Pi sessions with `TEMPO_HEADLESS=1` to mark prompts, question
 answers and user-bash events as non-human attention. Tool evidence is retained.

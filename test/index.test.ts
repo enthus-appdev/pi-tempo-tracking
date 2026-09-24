@@ -12,10 +12,10 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import extension from "../src/index.ts";
+import extension, { todaysEvents } from "../src/index.ts";
 import { readConfig, setDryRun } from "../src/config.ts";
 import { readLedger, type LedgerEvent } from "../src/ledger.ts";
-import { configFile, disabledMarker, ledgerFile, localDay, trackingRoot } from "../src/paths.ts";
+import { claudeTrackingRoot, configFile, disabledMarker, ledgerFile, localDay, trackingRoot } from "../src/paths.ts";
 
 type Handler = (event: any, ctx: any) => unknown;
 
@@ -133,6 +133,31 @@ test("TEMPO_HEADLESS suppresses every attention path but preserves evidence", as
     if (previous === undefined) delete process.env.TEMPO_HEADLESS;
     else process.env.TEMPO_HEADLESS = previous;
   }
+});
+
+test("daily storage prefers Pi and falls back only when its ledger is missing", () => {
+  harness();
+  const day = "2026-09-24";
+  const upstream = claudeTrackingRoot();
+  mkdirSync(join(upstream, "ledger"), { recursive: true });
+  writeFileSync(ledgerFile(upstream, day), JSON.stringify({
+    ts: 60, sid: "upstream", kind: "prompt", client: "Codex",
+  }));
+  assert.equal(todaysEvents(day)[0]?.source, "codex");
+
+  const primary = trackingRoot();
+  mkdirSync(join(primary, "ledger"), { recursive: true });
+  writeFileSync(ledgerFile(primary, day), JSON.stringify({
+    ts: 120, sid: "pi-primary", kind: "prompt",
+  }));
+  assert.deepEqual(todaysEvents(day).map((e) => e.sid), ["pi-primary"]);
+  assert.equal(todaysEvents(day)[0]?.source, "pi");
+
+  for (const content of ["", "malformed JSON"]) {
+    writeFileSync(ledgerFile(primary, day), content);
+    assert.deepEqual(todaysEvents(day), []);
+  }
+  assert.deepEqual(todaysEvents("2026-09-23"), []);
 });
 
 test("session start is recorded as evidence", async () => {

@@ -101,21 +101,11 @@ function sessionIdOf(ctx: { sessionManager?: { getSessionId?: () => string | und
   }
 }
 
-/**
- * Today's events from every agent.
- *
- * Status has to read Claude Code's ledger too, otherwise time the arbitration
- * assigns to the other agent would simply look missing.
- */
-function todaysEvents(day: string): LedgerEvent[] {
-  const mine = readLedger(ledgerFile(trackingRoot(), day), "pi");
-  let theirs: LedgerEvent[] = [];
-  try {
-    theirs = readLedger(ledgerFile(claudeTrackingRoot(), day), "claude");
-  } catch {
-    theirs = [];
-  }
-  return [...mine, ...theirs];
+/** Prefer Pi's daily ledger; upstream storage is a missing-file fallback only. */
+export function todaysEvents(day: string): LedgerEvent[] {
+  const primary = ledgerFile(trackingRoot(), day);
+  if (existsSync(primary)) return readLedger(primary, "pi");
+  return readLedger(ledgerFile(claudeTrackingRoot(), day), "claude");
 }
 
 const TICKET_KEY_RE = /^[A-Z]+-\d+$/;
