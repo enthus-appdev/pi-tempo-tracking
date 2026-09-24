@@ -37,6 +37,13 @@ Then reload pi (`/reload`) and run:
 > startup. After updating, run `/reload` in any session that was already open —
 > otherwise it keeps running the code it loaded at launch.
 
+## Status bar
+
+While tracking is enabled, the status bar shows `◷ NX-1234 24m`: the current
+ticket and its measured Pi time today, using the same accounting as preview
+before posting rounding. Unresolved time appears as `◷ Unassigned 8m`.
+It updates with activity and periodically while idle; disabling tracking hides it.
+
 ## Configuration
 
 Open `/tempo` (or `/tempo config`) to view and change settings:

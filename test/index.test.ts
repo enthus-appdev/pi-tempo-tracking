@@ -6,7 +6,10 @@
  * without needing a real pi session.
  */
 
-import { test } from "node:test";
+import { test, afterEach } from "node:test";
+
+const cleanups: (() => void)[] = [];
+afterEach(() => { for (const cleanup of cleanups.splice(0)) cleanup(); });
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -39,6 +42,7 @@ interface Harness {
   writeClaudeConfig: (config: Record<string, unknown>) => void;
   config: () => ReturnType<typeof readConfig>;
   notices: string[];
+  statuses: (string | undefined)[];
   root: string;
 }
 
@@ -64,6 +68,7 @@ function harness(options: HarnessOptions = {}): Harness {
   const handlers = new Map<string, Handler>();
   const commands = new Map<string, { handler: (args: string, ctx: any) => Promise<void> }>();
   const notices: string[] = [];
+  const statuses: (string | undefined)[] = [];
   const queued = [...inputs];
 
   const fakePi = {
@@ -78,6 +83,7 @@ function harness(options: HarnessOptions = {}): Harness {
     hasUI,
     ui: {
       notify: (m: string) => notices.push(m),
+      setStatus: (_key: string, text: string | undefined) => statuses.push(text),
       confirm: async () => confirm,
       input: async () => queued.shift(),
       select: async (title: string, opts: string[]) => select(title, opts),
@@ -85,9 +91,11 @@ function harness(options: HarnessOptions = {}): Harness {
     sessionManager: { getSessionId: () => sessionId },
   };
 
+  cleanups.push(() => { handlers.get("session_shutdown")?.({}, baseCtx); });
   return {
     root,
     notices,
+    statuses,
     writeClaudeConfig: (config) => {
       mkdirSync(join(claudeDir, "tempo-tracking"), { recursive: true });
       writeFileSync(join(claudeDir, "tempo-tracking", "config.json"), JSON.stringify(config));
@@ -111,6 +119,29 @@ function harness(options: HarnessOptions = {}): Harness {
     events: () => readLedger(ledgerFile(trackingRoot(), localDay(new Date())), "pi"),
   };
 }
+
+test("footer follows overrides and clears immediately when disabled or shut down", async () => {
+  const h = harness();
+  await h.fire("session_start");
+  assert.equal(h.statuses.at(-1), "◷ Unassigned 0m");
+  await h.run("ticket NX-42");
+  assert.equal(h.statuses.at(-1), "◷ NX-42 0m");
+  await h.run("off");
+  assert.equal(h.statuses.at(-1), undefined);
+  await h.run("on");
+  assert.equal(h.statuses.at(-1), "◷ NX-42 0m");
+  await h.fire("session_shutdown");
+  assert.equal(h.statuses.at(-1), undefined);
+});
+
+test("footer is absent outside the terminal", async () => {
+  for (const mode of ["rpc", "json", "print"]) {
+    const h = harness({ mode });
+    await h.fire("session_start");
+    await h.run("ticket NX-42");
+    assert.deepEqual(h.statuses, []);
+  }
+});
 
 test("TEMPO_HEADLESS suppresses every attention path but preserves evidence", async () => {
   const previous = process.env.TEMPO_HEADLESS;
