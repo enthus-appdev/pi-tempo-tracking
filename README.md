@@ -1,7 +1,7 @@
 # pi-tempo-tracking
 
-Native [pi](https://pi.dev) extension that books Tempo worklogs from the time you
-actually spend interacting with pi.
+Native [pi](https://pi.dev) extension that tracks time spent interacting with Pi
+and previews Tempo worklogs. Posting to Tempo is not implemented yet.
 
 Time exists only *between user interactions*. Tool calls carry evidence about
 which ticket you are working on, but never create or extend time. That keeps a
@@ -38,7 +38,7 @@ Then reload pi (`/reload`) and run:
 > otherwise it keeps running the code it loaded at launch.
 
 Tracking data defaults to `~/.pi/agent/tempo-tracking/` (honouring
-`PI_CODING_AGENT_DIR`), kept separate from Claude Code's own ledger.
+`PI_CODING_AGENT_DIR`).
 
 ### Storage directory
 
@@ -52,7 +52,7 @@ accepted; relative paths are rejected to avoid session-dependent locations.
 The selection persists in `storage.json` under Pi's default tracking root and
 takes effect immediately, without a restart or environment variable.
 The directory holds `config.json`, `ledger/`, state and the `.disabled` marker:
-**both reads and writes** use it. There is no automatic upstream fallback.
+**both reads and writes** use only this directory.
 Changing the directory does not copy existing data or credentials; run
 `/tempo setup` for a new directory.
 Use a dedicated directory rather than another tracker's live storage to avoid
@@ -105,15 +105,13 @@ Tickets are not checked against Jira in this preview.
 
 It needs no credentials — only posting does — so it works before `/tempo setup`.
 Ticket keys are not validated against Jira here, because that costs a network
-round trip per key; the reconciler does validate them.
+round trip per key. Jira validation is planned for reconciliation.
 
 ## Dry run
 
-Tracking is **live by default**. If you would rather compute without posting
-for a while, switch **Dry run** on in `/tempo`.
-
-The reconciler then still works out what it would book and records it in
-`state/<day>.preview.json`, but posts nothing.
+The **Dry run** setting in `/tempo` is saved for future reconciliation and
+defaults to off. This version does not post worklogs regardless of that setting.
+Use `/tempo preview` to inspect computed time without sending anything.
 
 ## Commands
 
@@ -146,12 +144,7 @@ Customer-visible `ESD-*` tickets are excluded at every resolution tier,
 including overrides and fallback. Resolution continues to the next eligible
 candidate; blocked keys never appear as planned worklogs.
 
-## Upstream compatibility
-
-Events in the selected storage can carry upstream Claude Code/Codex `client`
-fields; these are recognized without overriding an explicit `source`.
-Upstream directories are never read automatically for attention. Claude's
-config is still offered as an explicitly confirmed credential seed during setup.
+## Unattended sessions
 
 Launch unattended Pi sessions with `TEMPO_HEADLESS=1` to mark prompts, question
 answers and user-bash events as non-human attention. Tool evidence is retained.
