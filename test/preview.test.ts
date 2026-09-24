@@ -45,10 +45,10 @@ test("an override beats every other signal", () => {
   assert.equal(resolveTicket(evidence, CONFIG, deps), "NX-1");
 });
 
-test("the branch beats a command hint and a marker file", () => {
+test("a command hint beats the branch and a marker file", () => {
   const evidence = { override: null, dir: "/repo", hint: "NX-2" };
   const deps = { branchTicket: () => "NX-3", ticketFile: () => "NX-4" };
-  assert.equal(resolveTicket(evidence, CONFIG, deps), "NX-3");
+  assert.equal(resolveTicket(evidence, CONFIG, deps), "NX-2");
 });
 
 test("a command hint is used when the branch has no key", () => {

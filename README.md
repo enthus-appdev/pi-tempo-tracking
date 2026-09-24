@@ -117,13 +117,27 @@ below.
 
 ## Ticket detection
 
-Planned priority order: session override, git branch, ticket-acting `atl`/`gh`
-command, nearest `.tempo-ticket` file, personal fallback ticket.
+Priority order: session override, ticket-acting `atl`/`gh` command, git branch,
+nearest `.tempo-ticket` file, personal fallback ticket. Commands with global
+flags, such as `atl --context prod jira issue view NX-1234`, are recognized.
+Preview applies this order locally; Jira validation and posting remain unimplemented.
 
-Only the first and third are captured today — `/tempo ticket` overrides and
-ticket keys seen in ticket-acting commands are written to the ledger as
-evidence. Branch inspection, `.tempo-ticket` lookup and fallback selection all
-happen during reconciliation, which is not implemented yet.
+Customer-visible `ESD-*` tickets are excluded at every resolution tier,
+including overrides and fallback. Resolution continues to the next eligible
+candidate; blocked keys never appear as planned worklogs.
+
+## Upstream compatibility
+
+Claude Code and Codex share the upstream `~/.claude/tempo-tracking/ledger/`.
+Preview and status read both, recognizing Codex's `client` field, and arbitrate
+them with Pi on one non-overlapping timeline.
+
+Launch unattended Pi sessions with `TEMPO_HEADLESS=1` to mark prompts, question
+answers and user-bash events as non-human attention. Tool evidence is retained.
+This supplements Pi's existing input-source and execution-mode checks.
+
+See [migration notes](docs/UPSTREAM-MIGRATION.md) for the changes ported and
+those deferred until reconciliation exists.
 
 ## Privacy
 

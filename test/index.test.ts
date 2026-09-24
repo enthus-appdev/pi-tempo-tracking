@@ -112,6 +112,29 @@ function harness(options: HarnessOptions = {}): Harness {
   };
 }
 
+test("TEMPO_HEADLESS suppresses every attention path but preserves evidence", async () => {
+  const previous = process.env.TEMPO_HEADLESS;
+  process.env.TEMPO_HEADLESS = "1";
+  try {
+    const h = harness();
+    await h.fire("session_start");
+    await h.fire("input", { source: "interactive" });
+    await h.fire("before_agent_start");
+    await h.fire("tool_result", { toolName: "ask_user_question", input: {} });
+    await h.fire("user_bash", { command: "git status" });
+    await h.fire("tool_result", { toolName: "bash", input: { command: "atl --context prod jira issue view NX-42" } });
+    const events = h.events();
+    const attention = events.filter((e) => e.kind === "prompt" || e.kind === "answer");
+    assert.equal(attention.length, 3);
+    assert.ok(attention.every((e) => e.hl === true));
+    assert.equal(events.find((e) => e.kind === "tool")?.ticketHint, "NX-42");
+    assert.equal(events.find((e) => e.kind === "session-start")?.hl, undefined);
+  } finally {
+    if (previous === undefined) delete process.env.TEMPO_HEADLESS;
+    else process.env.TEMPO_HEADLESS = previous;
+  }
+});
+
 test("session start is recorded as evidence", async () => {
   const h = harness();
   await h.fire("session_start", { reason: "startup" });

@@ -12,6 +12,7 @@
 
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { isNeverAutologTicket } from "./tickets.ts";
 
 export interface TempoConfig {
   tempo_api_token: string;
@@ -39,7 +40,7 @@ const TICKET_RE = /^[A-Z]+-\d+$/;
 export const SHARED_FALLBACK_TICKET = "NX-15045";
 
 export function isPersonalFallback(ticket: unknown): ticket is string {
-  return typeof ticket === "string" && TICKET_RE.test(ticket) && ticket !== SHARED_FALLBACK_TICKET;
+  return typeof ticket === "string" && TICKET_RE.test(ticket) && ticket !== SHARED_FALLBACK_TICKET && !isNeverAutologTicket(ticket);
 }
 
 /**

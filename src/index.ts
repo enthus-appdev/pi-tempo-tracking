@@ -75,6 +75,9 @@ function record(event: LedgerEvent | null): void {
   if (!event) return;
   try {
     if (isDisabled()) return;
+    if (process.env.TEMPO_HEADLESS === "1" && (event.kind === "prompt" || event.kind === "answer")) {
+      event = { ...event, hl: true };
+    }
     appendEvent(ledgerFile(trackingRoot(), localDay(new Date())), event);
   } catch {
     // Never propagate into a pi handler.
