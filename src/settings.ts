@@ -52,6 +52,12 @@ export function buildSettings(state: SettingsState): SettingRow[] {
       values: [state.storageDirectory ?? "Pi default", "Change…"],
     },
     {
+      id: "fallback",
+      label: "Fallback issue",
+      currentValue: state.config?.fallback_ticket ?? "none",
+      values: [state.config?.fallback_ticket ?? "none", "Change…"],
+    },
+    {
       id: "tracking",
       label: "Tracking",
       currentValue: state.disabled ? "off" : "on",

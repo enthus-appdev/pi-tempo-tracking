@@ -30,6 +30,7 @@ export interface Verb {
 
 export const VERBS: Verb[] = [
   { value: "config", description: "Open the settings panel — tracking, posting, session ticket" },
+  { value: "fallback", description: "Set or clear your personal fallback issue" },
   { value: "storage", description: "Choose the storage directory for tracking reads and writes" },
   { value: "status", description: "Today's tracked attention and configuration state" },
   { value: "preview", description: "Show what would be posted to Tempo today" },

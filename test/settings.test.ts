@@ -38,6 +38,14 @@ test("storage directory is visible and editable before credential setup", () => 
   assert.ok(storage?.values.includes("Change…"));
 });
 
+test("fallback issue is visible and editable with its saved value", () => {
+  const fallback = row(buildSettings(state({ config: { ...CONFIG, fallback_ticket: "NX-42" } })), "fallback");
+  assert.equal(fallback?.label, "Fallback issue");
+  assert.equal(fallback?.currentValue, "NX-42");
+  assert.ok(fallback?.values.includes("Change…"));
+  assert.equal(row(buildSettings(state({ config: null })), "fallback")?.currentValue, "none");
+});
+
 test("tracking and posting are always shown", () => {
   const rows = buildSettings(state());
   assert.equal(row(rows, "tracking")?.currentValue, "on");

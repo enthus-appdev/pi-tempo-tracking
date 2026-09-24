@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import extension, { todaysEvents } from "../src/index.ts";
-import { readConfig, setDryRun } from "../src/config.ts";
+import { buildConfig, readConfig, setDryRun, writeConfig } from "../src/config.ts";
 import { readLedger, type LedgerEvent } from "../src/ledger.ts";
 import { claudeTrackingRoot, configFile, disabledMarker, setStorageDirectory, ledgerFile, localDay, trackingRoot } from "../src/paths.ts";
 
@@ -133,6 +133,32 @@ test("TEMPO_HEADLESS suppresses every attention path but preserves evidence", as
     if (previous === undefined) delete process.env.TEMPO_HEADLESS;
     else process.env.TEMPO_HEADLESS = previous;
   }
+});
+
+test("fallback dialog saves, validates, cancels and clears in the selected storage", async () => {
+  const h = harness({ inputs: [" nx-42 ", undefined, "nonsense", "ESD-123", "NX-15045", ""] });
+  const originalRoot = trackingRoot();
+  const custom = mkdtempSync(join(tmpdir(), "pi-tempo-fallback-"));
+  setStorageDirectory(custom);
+  const original = buildConfig({ token: "test-token", accountId: "test-account" })!;
+  writeConfig(configFile(custom), original);
+  await h.run("fallback");
+  assert.deepEqual(h.config(), { ...original, fallback_ticket: "NX-42" });
+  for (let i = 0; i < 4; i++) {
+    await h.run("fallback");
+    assert.equal(h.config()?.fallback_ticket, "NX-42");
+  }
+  await h.run("fallback");
+  assert.deepEqual(h.config(), original);
+  assert.equal(existsSync(configFile(originalRoot)), false);
+});
+
+test("fallback dialog requires configuration and an interactive UI", async () => {
+  const h = harness();
+  await h.run("fallback");
+  assert.match(h.notices.at(-1)!, /setup first/);
+  await h.run("fallback", { hasUI: false });
+  assert.equal(h.config(), null);
 });
 
 test("daily storage uses Pi without automatic upstream fallback", () => {

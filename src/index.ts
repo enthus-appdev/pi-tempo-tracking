@@ -23,6 +23,7 @@ import {
 import { completeArguments, VERBS } from "./completions.ts";
 import {
   buildConfig,
+  isPersonalFallback,
   PI_DEFAULTS,
   readConfig,
   seedFromConfig,
@@ -300,6 +301,32 @@ export default function (pi: ExtensionAPI) {
             notify(error instanceof Error ? error.message : "Could not save storage directory.", "error");
           }
         };
+        const changeFallback = async () => {
+          if (!ctx.hasUI) {
+            notify("Changing the fallback issue needs an interactive dialog.", "error");
+            return;
+          }
+          const file = configFile(root);
+          const config = readConfig(file);
+          if (!config) {
+            notify("Not configured — run /tempo setup first.", "error");
+            return;
+          }
+          const value = await ctx.ui.input(
+            "Fallback issue — leave blank to clear",
+            `Current: ${config.fallback_ticket ?? "none"} | Personal Jira key, e.g. NX-1234`,
+          );
+          if (value === undefined) return;
+          const ticket = value.trim().toUpperCase();
+          if (ticket && !isPersonalFallback(ticket)) {
+            notify("Enter a personal Jira issue key. ESD issues and the retired shared fallback are not allowed.", "error");
+            return;
+          }
+          if (ticket) config.fallback_ticket = ticket;
+          else delete config.fallback_ticket;
+          writeConfig(file, config);
+          notify(ticket ? `Fallback issue: ${ticket}.` : "Fallback issue cleared — unresolved time is dropped.");
+        };
         const day = localDay(new Date());
         const sid = sessionIdOf(ctx);
 
@@ -382,7 +409,7 @@ export default function (pi: ExtensionAPI) {
               Math.min(rows.length + 2, 15),
               getSettingsListTheme(),
               (id: string, value: string) => {
-                if (id === "storage") done("storage");
+                if (id === "storage" || id === "fallback") done(id);
                 else apply(id, value);
               },
               () => done(undefined),
@@ -398,8 +425,9 @@ export default function (pi: ExtensionAPI) {
               handleInput: (data: string) => list.handleInput?.(data),
             };
           });
-          if (action === "storage") {
-            await changeStorage();
+          if (action === "storage" || action === "fallback") {
+            if (action === "storage") await changeStorage();
+            else await changeFallback();
             return openConfigWindow();
           }
           return true;
@@ -419,6 +447,10 @@ export default function (pi: ExtensionAPI) {
         }
 
         switch (verb) {
+          case "fallback": {
+            await changeFallback();
+            return;
+          }
           case "storage": {
             await changeStorage();
             return;
