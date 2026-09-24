@@ -136,9 +136,6 @@ Launch unattended Pi sessions with `TEMPO_HEADLESS=1` to mark prompts, question
 answers and user-bash events as non-human attention. Tool evidence is retained.
 This supplements Pi's existing input-source and execution-mode checks.
 
-See [migration notes](docs/UPSTREAM-MIGRATION.md) for the changes ported and
-those deferred until reconciliation exists.
-
 ## Privacy
 
 The ledger records only a timestamp, source, session id, event kind, directory,
