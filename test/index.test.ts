@@ -12,10 +12,10 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import extension from "../src/index.ts";
+import extension, { todaysEvents } from "../src/index.ts";
 import { readConfig, setDryRun } from "../src/config.ts";
 import { readLedger, type LedgerEvent } from "../src/ledger.ts";
-import { configFile, disabledMarker, ledgerFile, localDay, trackingRoot } from "../src/paths.ts";
+import { claudeTrackingRoot, configFile, disabledMarker, setStorageDirectory, ledgerFile, localDay, trackingRoot } from "../src/paths.ts";
 
 type Handler = (event: any, ctx: any) => unknown;
 
@@ -111,6 +111,92 @@ function harness(options: HarnessOptions = {}): Harness {
     events: () => readLedger(ledgerFile(trackingRoot(), localDay(new Date())), "pi"),
   };
 }
+
+test("TEMPO_HEADLESS suppresses every attention path but preserves evidence", async () => {
+  const previous = process.env.TEMPO_HEADLESS;
+  process.env.TEMPO_HEADLESS = "1";
+  try {
+    const h = harness();
+    await h.fire("session_start");
+    await h.fire("input", { source: "interactive" });
+    await h.fire("before_agent_start");
+    await h.fire("tool_result", { toolName: "ask_user_question", input: {} });
+    await h.fire("user_bash", { command: "git status" });
+    await h.fire("tool_result", { toolName: "bash", input: { command: "atl --context prod jira issue view NX-42" } });
+    const events = h.events();
+    const attention = events.filter((e) => e.kind === "prompt" || e.kind === "answer");
+    assert.equal(attention.length, 3);
+    assert.ok(attention.every((e) => e.hl === true));
+    assert.equal(events.find((e) => e.kind === "tool")?.ticketHint, "NX-42");
+    assert.equal(events.find((e) => e.kind === "session-start")?.hl, undefined);
+  } finally {
+    if (previous === undefined) delete process.env.TEMPO_HEADLESS;
+    else process.env.TEMPO_HEADLESS = previous;
+  }
+});
+
+test("daily storage uses Pi without automatic upstream fallback", () => {
+  harness();
+  const day = "2026-09-24";
+  const upstream = claudeTrackingRoot();
+  mkdirSync(join(upstream, "ledger"), { recursive: true });
+  writeFileSync(ledgerFile(upstream, day), JSON.stringify({
+    ts: 60, sid: "upstream", kind: "prompt", client: "Codex",
+  }));
+  assert.deepEqual(todaysEvents(day), []);
+
+  const primary = trackingRoot();
+  mkdirSync(join(primary, "ledger"), { recursive: true });
+  writeFileSync(ledgerFile(primary, day), JSON.stringify({
+    ts: 120, sid: "pi-primary", kind: "prompt",
+  }));
+  assert.deepEqual(todaysEvents(day).map((e) => e.sid), ["pi-primary"]);
+  assert.equal(todaysEvents(day)[0]?.source, "pi");
+
+  for (const content of ["", "malformed JSON"]) {
+    writeFileSync(ledgerFile(primary, day), content);
+    assert.deepEqual(todaysEvents(day), []);
+  }
+  assert.deepEqual(todaysEvents("2026-09-23"), []);
+});
+
+test("custom storage redirects capture, reads and tracking controls", async () => {
+  const h = harness();
+  const defaultRoot = trackingRoot();
+  const custom = mkdtempSync(join(tmpdir(), "pi-tempo-custom-"));
+  setStorageDirectory(custom);
+  try {
+    await h.fire("input", { source: "interactive" });
+    await h.fire("before_agent_start");
+    const day = localDay(new Date());
+    assert.equal(todaysEvents(day).length, 1);
+    assert.ok(existsSync(ledgerFile(custom, day)));
+    assert.equal(existsSync(ledgerFile(defaultRoot, day)), false);
+    await h.run("ticket NX-42");
+    assert.equal(todaysEvents(day).at(-1)?.ticket, "NX-42");
+    await h.run("off");
+    assert.ok(existsSync(disabledMarker(custom)));
+    await h.fire("user_bash", { command: "git status" });
+    assert.equal(todaysEvents(day).length, 2);
+  } finally {
+    setStorageDirectory("");
+  }
+});
+
+test("storage dialog persists, resets, rejects relative paths and preserves cancellation", async () => {
+  const custom = mkdtempSync(join(tmpdir(), "pi-tempo-dialog-"));
+  const h = harness({ inputs: [custom, undefined, "relative/path", ""] });
+  const original = trackingRoot();
+  await h.run("storage");
+  assert.equal(trackingRoot(), custom);
+  await h.run("storage");
+  assert.equal(trackingRoot(), custom);
+  await h.run("storage");
+  assert.equal(trackingRoot(), custom);
+  assert.ok(h.notices.some((n) => n.includes("absolute path")));
+  await h.run("storage");
+  assert.equal(trackingRoot(), original);
+});
 
 test("session start is recorded as evidence", async () => {
   const h = harness();
@@ -437,7 +523,7 @@ test("every offered subcommand explains itself", async () => {
 
 test("completions narrow as you type", async () => {
   const h = harness();
-  assert.deepEqual((await h.complete("st"))?.map((i) => i.value), ["status"]);
+  assert.deepEqual((await h.complete("st"))?.map((i) => i.value).sort(), ["status", "storage"]);
   assert.equal(await h.complete("nonsense"), null);
 });
 

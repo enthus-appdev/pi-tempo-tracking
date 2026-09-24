@@ -1,7 +1,7 @@
 # pi-tempo-tracking
 
-Native [pi](https://pi.dev) extension that books Tempo worklogs from the time you
-actually spend interacting with pi.
+Native [pi](https://pi.dev) extension that tracks time spent interacting with Pi
+and previews Tempo worklogs. Posting to Tempo is not implemented yet.
 
 Time exists only *between user interactions*. Tool calls carry evidence about
 which ticket you are working on, but never create or extend time. That keeps a
@@ -14,9 +14,9 @@ Capture and accounting are implemented and tested. **Reconciliation — Jira
 resolution, posting to Tempo, and scheduling — is not wired up yet**, so nothing
 is sent to Tempo by this version.
 
-See [`docs/DESIGN.md`](docs/DESIGN.md) for the full design, including how pi and
-Claude Code are arbitrated on one timeline so they cannot double-book the same
-interval.
+See [`docs/DESIGN.md`](docs/DESIGN.md) for the original design proposal.
+Preview and status use only the selected storage directory; they do not
+merge independent stores.
 
 ## Install
 
@@ -37,8 +37,26 @@ Then reload pi (`/reload`) and run:
 > startup. After updating, run `/reload` in any session that was already open —
 > otherwise it keeps running the code it loaded at launch.
 
-Tracking data is written to `~/.pi/agent/tempo-tracking/` (honouring
-`PI_CODING_AGENT_DIR`), kept separate from Claude Code's own ledger.
+Tracking data defaults to `~/.pi/agent/tempo-tracking/` (honouring
+`PI_CODING_AGENT_DIR`).
+
+### Storage directory
+
+Open `/tempo` and select **Storage directory** to change it, or run
+`/tempo storage` to open the same input dialog directly. The settings panel
+shows the current directory, even before credentials are configured.
+
+No custom setting (or submitting a blank input) means Pi's default storage.
+Cancel leaves the current selection unchanged. Absolute paths and `~/...` are
+accepted; relative paths are rejected to avoid session-dependent locations.
+The selection persists in `storage.json` under Pi's default tracking root and
+takes effect immediately, without a restart or environment variable.
+The directory holds `config.json`, `ledger/`, state and the `.disabled` marker:
+**both reads and writes** use only this directory.
+Changing the directory does not copy existing data or credentials; run
+`/tempo setup` for a new directory.
+Use a dedicated directory rather than another tracker's live storage to avoid
+sharing credentials, controls or incompatible reconciliation state.
 
 ## Credentials
 
@@ -64,7 +82,8 @@ after you confirm, so a working credential is not discarded over a network
 blip.
 
 The config is written owner-only (`0600`) to
-`~/.pi/agent/tempo-tracking/config.json`.
+`config.json` in the selected tracking directory (by default
+`~/.pi/agent/tempo-tracking/config.json`).
 
 ## Previewing before it posts
 
@@ -86,26 +105,25 @@ Tickets are not checked against Jira in this preview.
 
 It needs no credentials — only posting does — so it works before `/tempo setup`.
 Ticket keys are not validated against Jira here, because that costs a network
-round trip per key; the reconciler does validate them.
+round trip per key. Jira validation is planned for reconciliation.
 
 ## Dry run
 
-Tracking is **live by default**. If you would rather compute without posting
-for a while, switch **Dry run** on in `/tempo`.
-
-The reconciler then still works out what it would book and records it in
-`state/<day>.preview.json`, but posts nothing.
+The **Dry run** setting in `/tempo` is saved for future reconciliation and
+defaults to off. This version does not post worklogs regardless of that setting.
+Use `/tempo preview` to inspect computed time without sending anything.
 
 ## Commands
 
-Run `/tempo` on its own to open the settings panel: tracking on/off, dry run
-on/off, and the session's ticket, each switchable in place. Dry run
+Run `/tempo` on its own to open the settings panel: storage directory,
+tracking on/off, dry run on/off, and the session's ticket. Dry run
 can only be changed there; tracking and the ticket also have direct commands.
 Outside an interactive terminal the panel falls back to a menu of the commands
 below.
 
 ```text
 /tempo config            open the settings panel (same as bare /tempo)
+/tempo storage           choose a storage directory (blank restores Pi default)
 /tempo status            show today's tracked attention and config state
 /tempo preview           show what would be posted to Tempo today
 /tempo setup             configure the Tempo token (see Credentials)
@@ -117,13 +135,20 @@ below.
 
 ## Ticket detection
 
-Planned priority order: session override, git branch, ticket-acting `atl`/`gh`
-command, nearest `.tempo-ticket` file, personal fallback ticket.
+Priority order: session override, ticket-acting `atl`/`gh` command, git branch,
+nearest `.tempo-ticket` file, personal fallback ticket. Commands with global
+flags, such as `atl --context prod jira issue view NX-1234`, are recognized.
+Preview applies this order locally; Jira validation and posting remain unimplemented.
 
-Only the first and third are captured today — `/tempo ticket` overrides and
-ticket keys seen in ticket-acting commands are written to the ledger as
-evidence. Branch inspection, `.tempo-ticket` lookup and fallback selection all
-happen during reconciliation, which is not implemented yet.
+Customer-visible `ESD-*` tickets are excluded at every resolution tier,
+including overrides and fallback. Resolution continues to the next eligible
+candidate; blocked keys never appear as planned worklogs.
+
+## Unattended sessions
+
+Launch unattended Pi sessions with `TEMPO_HEADLESS=1` to mark prompts, question
+answers and user-bash events as non-human attention. Tool evidence is retained.
+This supplements Pi's existing input-source and execution-mode checks.
 
 ## Privacy
 

@@ -23,6 +23,8 @@ export interface SettingsState {
   branchTicket: string | null;
   /** Active per-session override, if any. */
   override: string | null;
+  /** Effective root; shown even before Tempo credentials are configured. */
+  storageDirectory?: string;
 }
 
 export interface SettingRow {
@@ -43,6 +45,12 @@ export interface SettingRow {
  */
 export function buildSettings(state: SettingsState): SettingRow[] {
   const rows: SettingRow[] = [
+    {
+      id: "storage",
+      label: "Storage directory",
+      currentValue: state.storageDirectory ?? "Pi default",
+      values: [state.storageDirectory ?? "Pi default", "Change…"],
+    },
     {
       id: "tracking",
       label: "Tracking",

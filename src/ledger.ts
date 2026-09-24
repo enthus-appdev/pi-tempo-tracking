@@ -15,7 +15,7 @@ export const EVENT_KINDS = ["prompt", "answer", "tool", "session-start", "overri
 export type EventKind = (typeof EVENT_KINDS)[number];
 
 /** Which agent produced an event. Absent in legacy Claude Code ledgers. */
-export type EventSource = "pi" | "claude";
+export type EventSource = "pi" | "claude" | "codex";
 
 export interface LedgerEvent {
   ts: number;
@@ -58,7 +58,7 @@ export function piSessionId(uuid: unknown): string | null {
 }
 
 function isEventSource(value: unknown): value is EventSource {
-  return value === "pi" || value === "claude";
+  return value === "pi" || value === "claude" || value === "codex";
 }
 
 /**
@@ -87,7 +87,10 @@ export function parseLedger(text: string, fallbackSource: EventSource): LedgerEv
       ts: e.ts as number,
       sid: e.sid,
       kind: e.kind,
-      source: isEventSource(e.source) ? e.source : fallbackSource,
+      // Upstream stores Claude and Codex together, distinguished by client.
+      source: isEventSource(e.source) ? e.source
+        : e.client === "Codex" ? "codex"
+        : e.client === "Claude Code" ? "claude" : fallbackSource,
     };
     if (typeof e.dir === "string") event.dir = e.dir;
     if (typeof e.ticketHint === "string") event.ticketHint = e.ticketHint;

@@ -14,6 +14,7 @@
 
 import { isPersonalFallback, type TempoConfig } from "./config.ts";
 import type { EventSource, LedgerEvent } from "./ledger.ts";
+import { isNeverAutologTicket } from "./tickets.ts";
 import {
   attentionWindows,
   dropHeadlessAttention,
@@ -35,7 +36,7 @@ export interface ResolveDeps {
 /**
  * Resolve one session's ticket from its evidence.
  *
- * Priority: explicit override, then the branch, then a ticket-acting command,
+ * Priority: explicit override, then a ticket-acting command, then the branch,
  * then a `.tempo-ticket` marker, then the personal fallback. The override wins
  * because it is the only signal the developer stated outright.
  */
@@ -47,12 +48,12 @@ export function resolveTicket(
   const dir = evidence?.dir ?? null;
   const candidates = [
     evidence?.override ?? null,
-    dir ? deps.branchTicket(dir) : null,
     evidence?.hint ?? null,
+    dir ? deps.branchTicket(dir) : null,
     dir ? deps.ticketFile(dir) : null,
   ];
   for (const candidate of candidates) {
-    if (candidate && TICKET_RE.test(candidate)) return candidate;
+    if (candidate && TICKET_RE.test(candidate) && !isNeverAutologTicket(candidate)) return candidate;
   }
   return isPersonalFallback(config.fallback_ticket) ? config.fallback_ticket : null;
 }

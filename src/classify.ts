@@ -33,7 +33,7 @@ export function isAutomationDir(dir: unknown): boolean {
  * so they are excluded; `view <KEY>` is included because it names the one
  * ticket the developer is looking at.
  */
-const ATL_WORK_RE = /\batl\s+(?:jira\s+)?issue\s+(?!list\b|search\b)\w/;
+const ATL_WORK_RE = /\batl(?:\s+--?[\w-]+(?:[=\s]+(?!-)\S+)?)*\s+(?:jira\s+)?issue\s+(?!list\b|search\b)\w/;
 const GH_WORK_RE =
   /\bgh\s+(?:pr\s+(?:create|merge|review|comment|close|ready)|issue\s+(?:create|comment|close)|workflow\s+run)\b/;
 
