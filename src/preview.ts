@@ -47,12 +47,13 @@ export function resolveTicket(
 ): string | null {
   const dir = evidence?.dir ?? null;
   const candidates = [
-    evidence?.override ?? null,
-    evidence?.hint ?? null,
-    dir ? deps.branchTicket(dir) : null,
-    dir ? deps.ticketFile(dir) : null,
+    () => evidence?.override ?? null,
+    () => evidence?.hint ?? null,
+    () => dir ? deps.branchTicket(dir) : null,
+    () => dir ? deps.ticketFile(dir) : null,
   ];
-  for (const candidate of candidates) {
+  for (const lookup of candidates) {
+    const candidate = lookup();
     if (candidate && TICKET_RE.test(candidate) && !isNeverAutologTicket(candidate)) return candidate;
   }
   return isPersonalFallback(config.fallback_ticket) ? config.fallback_ticket : null;

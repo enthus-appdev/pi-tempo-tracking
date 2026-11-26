@@ -41,13 +41,15 @@ const plan = (events: LedgerEvent[], config: Partial<TempoConfig> = {}, dayFinal
 
 test("an override beats every other signal", () => {
   const evidence = { override: "NX-1", dir: "/repo", hint: "NX-2" };
-  const deps = { branchTicket: () => "NX-3", ticketFile: () => "NX-4" };
+  const never = () => { throw new Error("override must bypass filesystem lookups"); };
+  const deps = { branchTicket: never, ticketFile: never };
   assert.equal(resolveTicket(evidence, CONFIG, deps), "NX-1");
 });
 
 test("a command hint beats the branch and a marker file", () => {
   const evidence = { override: null, dir: "/repo", hint: "NX-2" };
-  const deps = { branchTicket: () => "NX-3", ticketFile: () => "NX-4" };
+  const never = () => { throw new Error("hint must bypass filesystem lookups"); };
+  const deps = { branchTicket: never, ticketFile: never };
   assert.equal(resolveTicket(evidence, CONFIG, deps), "NX-2");
 });
 

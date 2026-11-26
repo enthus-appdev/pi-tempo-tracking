@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { completeArguments, VERBS } from "../src/completions.ts";
-import { branchTicket } from "../src/git.ts";
+import { branchTicket, branchTicketAsync } from "../src/git.ts";
 
 const values = (items: ReturnType<typeof completeArguments>) => (items ?? []).map((i) => i.value);
 
@@ -115,4 +115,18 @@ test("branchTicket returns null without a key or a repository", () => {
 
   assert.equal(branchTicket(mkdtempSync(join(tmpdir(), "pi-tempo-nogit-"))), null);
   assert.equal(branchTicket(""), null);
+});
+
+test("async branch lookup handles unborn, detached, missing and aborted directories", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "pi-tempo-async-git-"));
+  const git = (...args: string[]) => execFileSync("git", ["-C", dir, ...args], { stdio: "ignore" });
+  git("init", "-q");
+  git("checkout", "-q", "-b", "feature/NX-4321-async");
+  assert.equal(await branchTicketAsync(dir), "NX-4321");
+  git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "x");
+  git("checkout", "-q", "--detach", "HEAD");
+  assert.equal(await branchTicketAsync(dir), null);
+  assert.equal(await branchTicketAsync(join(dir, "missing")), null);
+  assert.equal(await branchTicketAsync(""), null);
+  await assert.rejects(branchTicketAsync(dir, AbortSignal.abort()));
 });

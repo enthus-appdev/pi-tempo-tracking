@@ -6,6 +6,7 @@
  */
 
 import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 const TICKET_RE = /^[A-Z]+-\d+$/;
@@ -19,6 +20,23 @@ const MAX_DEPTH = 20;
  * Bounded and non-throwing: this runs on interactive paths, and an unreadable
  * or malformed marker must be ignored rather than becoming a wrong ticket.
  */
+export async function tempoTicketFileAsync(startDir: string, signal?: AbortSignal): Promise<string | null> {
+  let dir = startDir;
+  for (let depth = 0; depth < MAX_DEPTH && dir && dir !== "/"; depth++) {
+    signal?.throwIfAborted();
+    try {
+      const content = (await readFile(join(dir, ".tempo-ticket"), { encoding: "utf8", signal })).trim();
+      if (TICKET_RE.test(content)) return content;
+    } catch {
+      signal?.throwIfAborted();
+    }
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return null;
+}
+
 export function tempoTicketFile(startDir: string): string | null {
   let dir = startDir;
   for (let depth = 0; depth < MAX_DEPTH && dir && dir !== "/"; depth++) {

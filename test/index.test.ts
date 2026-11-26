@@ -8,8 +8,8 @@
 
 import { test, afterEach } from "node:test";
 
-const cleanups: (() => void)[] = [];
-afterEach(() => { for (const cleanup of cleanups.splice(0)) cleanup(); });
+const cleanups: (() => unknown)[] = [];
+afterEach(async () => { for (const cleanup of cleanups.splice(0)) await cleanup(); });
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -91,7 +91,7 @@ function harness(options: HarnessOptions = {}): Harness {
     sessionManager: { getSessionId: () => sessionId },
   };
 
-  cleanups.push(() => { handlers.get("session_shutdown")?.({}, baseCtx); });
+  cleanups.push(() => handlers.get("session_shutdown")?.({}, baseCtx));
   return {
     root,
     notices,
@@ -120,10 +120,11 @@ function harness(options: HarnessOptions = {}): Harness {
   };
 }
 
-test("footer follows overrides and clears immediately when disabled or shut down", async () => {
+test("footer follows overrides and clears immediately when disabled or shut down", async (t) => {
   const h = harness();
   await h.fire("session_start");
-  assert.equal(h.statuses.at(-1), "⏱️ Unassigned 0m");
+  assert.deepEqual(h.statuses, [], "startup must not wait for footer calculation");
+  await t.waitFor(() => h.statuses.at(-1) === "⏱️ Unassigned 0m");
   await h.run("ticket NX-42");
   assert.equal(h.statuses.at(-1), "⏱️ NX-42 0m");
   await h.run("off");

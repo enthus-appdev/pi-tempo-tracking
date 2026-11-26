@@ -9,6 +9,7 @@
 
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { readFile } from "node:fs/promises";
 
 /** Event kinds the accounting layer understands. */
 export const EVENT_KINDS = ["prompt", "answer", "tool", "session-start", "override"] as const;
@@ -110,6 +111,16 @@ export function readLedger(file: string, fallbackSource: EventSource): LedgerEve
     return [];
   }
   return parseLedger(text, fallbackSource);
+}
+
+/** Async display reads leave ordered capture writes independent of rendering. */
+export async function readLedgerAsync(file: string, fallbackSource: EventSource, signal?: AbortSignal): Promise<LedgerEvent[]> {
+  try {
+    return parseLedger(await readFile(file, { encoding: "utf8", signal }), fallbackSource);
+  } catch {
+    signal?.throwIfAborted();
+    return [];
+  }
 }
 
 /**

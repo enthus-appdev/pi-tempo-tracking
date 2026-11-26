@@ -33,7 +33,8 @@ import {
   writeConfig,
 } from "./config.ts";
 import { branchTicket } from "./git.ts";
-import { tempoFooter } from "./footer.ts";
+import { createFooterReader, type FooterSnapshot } from "./footer-reader.ts";
+import { createStatusRefresh } from "./status-refresh.ts";
 import { buildPreview, renderPreview } from "./preview.ts";
 import { tempoTicketFile } from "./ticketfile.ts";
 import { appendEvent, piSessionId, readLedger, type LedgerEvent } from "./ledger.ts";
@@ -46,6 +47,7 @@ import {
   setStorageDirectory,
   ledgerFile,
   localDay,
+  piConfigDir,
   trackingRoot,
 } from "./paths.ts";
 import {
@@ -202,31 +204,33 @@ function trackedToday(day: string): string {
 export default function (pi: ExtensionAPI) {
   let statusContext: ExtensionContext | undefined;
   let statusTimer: ReturnType<typeof setInterval> | undefined;
-  const refreshStatus = () => {
+  const reader = createFooterReader();
+  type StatusSnapshot = FooterSnapshot & { context: ExtensionContext };
+  const status = createStatusRefresh<StatusSnapshot>(reader.read,
+    (input, text) => input.context.ui.setStatus("tempo", text));
+  const statusSnapshot = (): StatusSnapshot | undefined => {
     const ctx = statusContext;
     if (!ctx || ctx.mode !== "tui" || !ctx.hasUI) return;
-    let text: string | undefined;
-    try {
-      const sid = sessionIdOf(ctx);
-      if (sid && !isDisabled() && process.env.TEMPO_HEADLESS !== "1") {
-        const day = localDay(new Date());
-        text = tempoFooter(todaysEvents(day), readSettings(settingsFile()),
-          { branchTicket: cachedBranchTicket, ticketFile: tempoTicketFile }, sid, ctx.cwd, day);
-      }
-    } catch {
-      // Clear stale status when the selected store cannot be read.
-    }
-    safely(() => ctx.ui.setStatus("tempo", text));
+    return {
+      context: ctx, sessionId: sessionIdOf(ctx), cwd: ctx.cwd,
+      configDir: piConfigDir(), headless: process.env.TEMPO_HEADLESS === "1",
+    };
+  };
+  const refreshStatus = () => {
+    const input = statusSnapshot();
+    if (input) status.request(input);
   };
   const record = (event: LedgerEvent | null) => {
     persistRecord(event);
     refreshStatus();
   };
-  pi.on("session_shutdown", () => {
+  pi.on("session_shutdown", async () => {
     if (statusTimer) clearInterval(statusTimer);
     statusTimer = undefined;
+    const stopped = status.stop();
     if (statusContext?.mode === "tui") safely(() => statusContext?.ui.setStatus("tempo", undefined));
     statusContext = undefined;
+    await stopped;
   });
   // Whether the turn about to start came from a human typing in the TUI.
   // `input` knows the origin; `before_agent_start` is where a prompt is
@@ -243,13 +247,13 @@ export default function (pi: ExtensionAPI) {
       statusTimer = setInterval(refreshStatus, 30_000);
       statusTimer.unref();
     }
-    refreshStatus();
     safely(() => {
       if (ctx.cwd) currentCwd = ctx.cwd;
       const sid = sessionIdOf(ctx);
       if (!sid) return;
-      record(classifySessionStart({ sid, cwd: ctx.cwd, now: nowSeconds() }));
+      persistRecord(classifySessionStart({ sid, cwd: ctx.cwd, now: nowSeconds() }));
     });
+    refreshStatus();
   });
 
   pi.on("input", (event) => {
@@ -311,7 +315,14 @@ export default function (pi: ExtensionAPI) {
     // Without this the subcommands are undiscoverable: extension commands
     // cannot declare an argumentHint, so nothing would hint at what /tempo
     // accepts.
-    getArgumentCompletions: (prefix: string) => completeArguments(prefix, ticketSuggestions(currentCwd)),
+    getArgumentCompletions: async (prefix: string) => {
+      try {
+        const branch = await reader.branchTicket(currentCwd);
+        return completeArguments(prefix, branch ? [branch] : []);
+      } catch {
+        return completeArguments(prefix);
+      }
+    },
     handler: async (args: string, ctx) => {
       statusContext = ctx;
       const notify = (message: string, level: "info" | "error" = "info") => {
@@ -694,7 +705,8 @@ export default function (pi: ExtensionAPI) {
       } catch {
         notify("Tempo command failed.", "error");
       } finally {
-        refreshStatus();
+        const input = statusSnapshot();
+        if (input) await status.flush(input);
       }
     },
   });

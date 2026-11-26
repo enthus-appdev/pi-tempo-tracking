@@ -42,7 +42,13 @@ Then reload pi (`/reload`) and run:
 While tracking is enabled, the status bar shows `⏱️ NX-1234 24m`: the current
 ticket and its measured Pi time today, using the same accounting as preview
 before posting rounding. Unresolved time appears as `⏱️ Unassigned 8m`.
-It updates with activity and periodically while idle; disabling tracking hides it.
+It initializes in the background and updates with activity and periodically while
+idle. Activity bursts are coalesced; Git and ledger reads do not block editor
+startup. Ticket lookups are cached per directory for up to 10 seconds. Disabling
+tracking hides the footer, and shutdown cancels pending display work.
+
+Event capture remains ordered and is persisted before its handler returns; it
+does not wait for footer calculations.
 
 ## Configuration
 

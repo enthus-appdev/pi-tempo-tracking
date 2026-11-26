@@ -36,7 +36,7 @@ export function defaultTrackingRoot(env: Env = process.env, home: string = homed
 }
 
 /** Resolve a directory without depending on the current session's cwd. */
-function storagePath(value: string, home: string): string {
+export function storagePath(value: string, home: string): string {
   const custom = value.trim();
   if (custom === "~") return home;
   if (custom.startsWith("~/")) return join(home, custom.slice(2));

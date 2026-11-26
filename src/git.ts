@@ -5,7 +5,10 @@
  * ticket a session belongs to, and the reconciler will use the same helper.
  */
 
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import { promisify } from "node:util";
+
+const execAsync = promisify(execFile);
 
 const TICKET_IN_BRANCH_RE = /[A-Z]+-\d+/;
 
@@ -23,6 +26,19 @@ const TICKET_IN_BRANCH_RE = /[A-Z]+-\d+/;
  * a slow filesystem must fail quietly and quickly rather than stall the
  * editor.
  */
+export async function branchTicketAsync(cwd: string, signal?: AbortSignal, timeoutMs = 2000): Promise<string | null> {
+  if (!cwd) return null;
+  try {
+    const { stdout } = await execAsync("git", ["-C", cwd, "symbolic-ref", "--quiet", "--short", "HEAD"], {
+      encoding: "utf8", timeout: timeoutMs, signal, maxBuffer: 64 * 1024,
+    });
+    return stdout.match(TICKET_IN_BRANCH_RE)?.[0] ?? null;
+  } catch {
+    signal?.throwIfAborted();
+    return null;
+  }
+}
+
 export function branchTicket(cwd: string, timeoutMs = 2000): string | null {
   if (!cwd) return null;
   try {
