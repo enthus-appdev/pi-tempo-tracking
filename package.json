@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Native pi extension for attention-based Tempo time tracking",
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "engines": {
     "node": ">=22.18"
   },

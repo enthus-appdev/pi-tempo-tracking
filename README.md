@@ -1,5 +1,8 @@
 # pi-tempo-tracking
 
+> [!IMPORTANT]
+> **Archived and no longer maintained.** No further updates, fixes, or support are planned.
+
 Native [pi](https://pi.dev) extension that tracks time spent interacting with Pi
 and previews Tempo worklogs. Posting to Tempo is not implemented yet.
 
@@ -20,11 +23,8 @@ merge independent stores.
 
 ## Install
 
-This is an **internal** repository, so install over SSH — pi uses your
-configured SSH keys, while the HTTPS shorthand would prompt for credentials:
-
 ```bash
-pi install git:git@github.com:enthus-appdev/pi-tempo-tracking
+pi install git:github.com/enthus-appdev/pi-tempo-tracking
 ```
 
 Then reload pi (`/reload`) and run:
@@ -175,3 +175,7 @@ npm test
 ```
 
 Requires Node 22.18+ (native TypeScript type stripping; no build step).
+
+## License
+
+[Apache License 2.0](LICENSE).
